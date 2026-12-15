@@ -319,3 +319,7 @@ html,body{overflow-x:hidden}
 #tabs .on .ic{stroke-width:1.6}
 #tabs button:active:not(:disabled){transform:scale(.9)}
 #tabs .on [href="#i-play"]{fill:none}
+
+/* Still-cover mode: hide the video so the cover image shows */
+.canvas{transition:opacity .35s}
+.canvas.off{opacity:0}

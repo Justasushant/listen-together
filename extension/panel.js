@@ -560,16 +560,34 @@ refreshMe();setInterval(refreshMe,20000)
 el('ownBtn').onclick=()=>send({ownPlayer:el('ownBtn').textContent==='Use my app'})
 
 // Spotify Canvas: play the song's looping video behind the player (falls back to the cover image).
-let canvasSrc=''
+let canvasSrc='',canvasPlaying=false
+// Top-right button: switch between the looping video and the still cover (remembered).
+let motion=localStorage.motion!=='off'
+function motionUi(){
+ const b=el('motionBtn')
+ b.hidden=!canvasSrc
+ b.setAttribute('aria-pressed',String(motion))
+ const label=motion?'Show the still cover':'Play the video cover'
+ b.title=label;b.setAttribute('aria-label',label)
+ setIcon(b,motion?'i-still':'i-motion')
+ for(const v of [el('canvas'),el('mini-canvas')]){
+  v.classList.toggle('off',!motion)
+  if(!motion)v.pause();else if(canvasPlaying&&v.src)v.play().catch(()=>{})
+ }
+}
+el('motionBtn').onclick=e=>{e.stopPropagation();motion=!motion;localStorage.motion=motion?'on':'off';motionUi()}
 function showCanvas(raw,playing){
+ canvasPlaying=playing
  let src=''
  try{const u=new URL(raw);if(u.protocol==='https:'&&/(^|\.)(scdn\.co|spotifycdn\.com)$/.test(u.hostname)&&/\.mp4$/.test(u.pathname))src=u.href}catch{}
  for(const v of [el('canvas'),el('mini-canvas')]){
   if(canvasSrc!==src){
    v.hidden=true
-   if(src){v.src=src;v.oncanplay=()=>{v.hidden=false;if(playing)v.play().catch(()=>{})};v.onerror=()=>v.hidden=true}
+   if(src){v.src=src;v.oncanplay=()=>{v.hidden=false;if(motion&&canvasPlaying)v.play().catch(()=>{})};v.onerror=()=>v.hidden=true}
    else v.removeAttribute('src')
-  }else if(src&&!v.hidden){playing?v.play().catch(()=>{}):v.pause()}
+  }else if(src&&!v.hidden){motion&&playing?v.play().catch(()=>{}):v.pause()}
  }
+ const changed=canvasSrc!==src
  canvasSrc=src
+ if(changed)motionUi()
 }
