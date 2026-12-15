@@ -56,11 +56,26 @@
   }
   return ''
  }
- const spotifyItem=d=>{
-  const id=d?.uri?.split(':')[2]
-  return id&&{url:'https://open.spotify.com/track/'+id,title:d.name,artist:(d.artists?.items||[]).map(a=>a.profile?.name).filter(Boolean).join(', '),
-   thumb:(d.albumOfTrack?.coverArt?.sources||[]).sort((a,b)=>(a.width||0)-(b.width||0)).find(x=>(x.width||0)>=200)?.url||d.albumOfTrack?.coverArt?.sources?.[0]?.url||'',
-   length:time(d.duration?.totalMilliseconds||0)}
+ // Spotify's result layout varies between its queries, so find the track object wherever it is
+ // (the object whose uri is spotify:track:…) and read each field from the shapes Spotify uses.
+ function trackObject(x){
+  let best=null
+  ;(function walk(o,depth){
+   if(!o||typeof o!=='object'||depth>6)return
+   if(typeof o.uri==='string'&&/^spotify:track:[A-Za-z0-9]{22}$/.test(o.uri)){if(!best||(!best.name&&o.name))best=o;if(o.name)return}
+   for(const k in o)walk(o[k],depth+1)
+  })(x,0)
+  return best
+ }
+ const spotifyItem=x=>{
+  const d=trackObject(x)
+  if(!d)return null
+  const artists=(d.artists?.items||d.artists||[]).map(a=>a?.profile?.name||a?.name).filter(Boolean)
+  const firstArtist=d.firstArtist?.items?.map(a=>a?.profile?.name).filter(Boolean)||[]
+  const sources=d.albumOfTrack?.coverArt?.sources||d.album?.images||d.coverArt?.sources||d.albumOfTrack?.images||[]
+  const cover=[...sources].sort((a,b)=>(a.width||0)-(b.width||0)).find(x=>(x.width||0)>=200)?.url||sources[0]?.url||''
+  const ms=d.duration?.totalMilliseconds??d.trackDuration?.totalMilliseconds??d.duration_ms??0
+  return {url:'https://open.spotify.com/track/'+d.uri.split(':')[2],title:d.name||d.title||'',artist:[...new Set([...artists,...firstArtist])].join(', '),thumb:cover,length:ms?time(ms):''}
  }
  async function spotifySearch(q){
   if(!token)throw Error('Play or click something in Spotify first, then search again.')
@@ -90,7 +105,9 @@
    status=r.status
    if(r.ok){
     const data=await r.json()
-    const items=(data.data?.searchV2?.tracksV2?.items||[]).map(x=>spotifyItem(x.item?.data||x.item||x.data)).filter(Boolean)
+    const list=data.data?.searchV2?.tracksV2?.items||data.data?.searchV2?.tracks?.items||[]
+    const seen=new Set()
+    const items=list.map(spotifyItem).filter(t=>t&&t.title&&!seen.has(t.url)&&seen.add(t.url))
     if(items.length||!data.errors)return items.slice(0,8)
     status='query'
    }

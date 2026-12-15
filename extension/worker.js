@@ -105,13 +105,26 @@ async function find(q,viaHost=true){
  if(!room.host&&viaHost)return room.askHost(q)
  throw Error('Open '+platform.replace(/^open\./,'')+' in a tab to search.')
 }
+// Fill in a queued song's title, artist and cover from the platform's public oEmbed endpoint
+// (used for pasted links and anything added without details).
+const oembed={'open.spotify.com':'https://open.spotify.com/oembed?url=','www.youtube.com':'https://www.youtube.com/oembed?format=json&url=',
+ 'music.youtube.com':'https://www.youtube.com/oembed?format=json&url=','soundcloud.com':'https://soundcloud.com/oembed?format=json&url='}
+async function details(url){
+ const host=new URL(url).hostname
+ const r=await fetch(oembed[host]+encodeURIComponent(url.replace('music.youtube.com','www.youtube.com')),{credentials:'omit',signal:AbortSignal.timeout(8000)})
+ if(!r.ok)return {}
+ const d=await r.json()
+ let title=String(d.title||''),artist=String(d.author_name||'')
+ if(host==='soundcloud.com'&&artist&&title.endsWith(' by '+artist))title=title.slice(0,-(' by '+artist).length)
+ return meta({title,artist,thumb:d.thumbnail_url})
+}
 // Optional song details sent with a queue request (from search results).
 function meta(m){
  if(!m||typeof m!=='object')return {}
  const out={}
  if(typeof m.title==='string')out.title=m.title.slice(0,150)
  if(typeof m.artist==='string')out.artist=m.artist.slice(0,100)
- if(typeof m.thumb==='string'&&/^https:\/\/(i\d?\.ytimg\.com|i\.scdn\.co|[\w-]+\.sndcdn\.com)\//.test(m.thumb))out.thumb=m.thumb.slice(0,300)
+ if(typeof m.thumb==='string'&&/^https:\/\/(i\d?\.ytimg\.com|i\.scdn\.co|image-cdn-[\w-]+\.spotifycdn\.com|[\w-]+\.sndcdn\.com)\//.test(m.thumb))out.thumb=m.thumb.slice(0,300)
  if(typeof m.length==='string'&&/^[\d:]{1,9}$/.test(m.length))out.length=m.length
  return out
 }
@@ -301,6 +314,20 @@ class Room extends Relay{
   if(!this.tab)throw Error('Open a music tab first.')
   return chrome.tabs.sendMessage(this.tab,{transport:kind}).then(ok=>{if(!ok)throw Error('That control is not available on this player.')},e=>{throw Error(e.message.includes('control')?e.message:'Refresh the player tab and try again.')})
  }
+ // Host: look up missing names/covers for queued songs, once each.
+ enrich(){
+  for(const q of this.queue){
+   if((q.title&&q.thumb)||q.looked)continue
+   q.looked=true
+   details(q.url).then(d=>{
+    if(!this.queue.includes(q))return
+    if(!q.title&&d.title)q.title=d.title
+    if(!q.artist&&d.artist)q.artist=d.artist
+    if(!q.thumb&&d.thumb)q.thumb=d.thumb
+    if(d.title||d.thumb)this.snapshot(true)
+   }).catch(()=>{})
+  }
+ }
  valid(url){return typeof url==='string'&&track(url)===url&&new URL(url).hostname===this.platform}
  // --- Audio sharing (host streams its tab audio; guests just listen) ---
  async startSharing(){
@@ -389,6 +416,7 @@ class Room extends Relay{
    return
   }
   if(this.busy)return
+  this.enrich()
   await this.findTab().catch(()=>{})
   if(!this.sharing&&!this.shareTried&&this.tab){
    this.shareTried=true

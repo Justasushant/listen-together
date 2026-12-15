@@ -247,7 +247,7 @@ function trackName(url){
 function songRow(q,id,full){
  const row=document.createElement('div');row.className='song'
  const th=document.createElement('div');th.className='thumb'
- if(q.thumb&&/^https:\/\/(i\d?\.ytimg\.com|i\.scdn\.co|[\w-]+\.sndcdn\.com)\//.test(q.thumb))th.style.backgroundImage=`url("${q.thumb}")`
+ if(q.thumb&&/^https:\/\/(i\d?\.ytimg\.com|i\.scdn\.co|image-cdn-[\w-]+\.spotifycdn\.com|[\w-]+\.sndcdn\.com)\//.test(q.thumb))th.style.backgroundImage=`url("${q.thumb}")`
  else{th.append(icon('i-note'));paint(th,q.url)}
  const meta=document.createElement('div');meta.className='meta'
  const t=document.createElement('b'),sub=document.createElement('span')
