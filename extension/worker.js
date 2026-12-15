@@ -1,4 +1,27 @@
-chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true})
+// Chrome only allows capturing a tab's audio right after the user invokes the extension on
+// that tab (toolbar icon, right-click menu or keyboard shortcut). So the icon opens the panel
+// ourselves and, when you're hosting, starts audio sharing from that tab in the same click.
+chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:false})
+chrome.action.onClicked.addListener(tab=>{
+ chrome.sidePanel.open({windowId:tab.windowId}).catch(()=>{})
+ shareFrom(tab)
+})
+chrome.commands.onCommand.addListener((cmd,tab)=>{if(cmd==='share-audio'&&tab)shareFrom(tab)})
+chrome.runtime.onInstalled.addListener(()=>{
+ chrome.contextMenus.create({id:'share-audio',title:'Share this tab’s audio in Listen Together',contexts:['page','audio','video'],
+  documentUrlPatterns:['https://open.spotify.com/*','https://music.youtube.com/*','https://www.youtube.com/*','https://soundcloud.com/*']},()=>chrome.runtime.lastError)
+})
+chrome.contextMenus.onClicked.addListener((info,tab)=>{if(info.menuItemId==='share-audio'&&tab)shareFrom(tab)})
+function shareFrom(tab){
+ if(!room?.host||room.sharing||!tab?.id)return
+ let host='';try{host=new URL(tab.url).hostname}catch{}
+ if(tab.id!==room.tab){
+  if(host!==room.platform)return
+  room.tab=tab.id
+ }
+ room.status='Starting audio sharing…';render()
+ room.startSharing().then(()=>{room.shareError='';room.status='Sharing audio with the room'},e=>{room.shareError=e.message}).finally(render)
+}
 importScripts('tracks.js','mqtt.min.js','relay.js','queue-store.js','search.js')
 const ports=new Set()
 let room
@@ -279,7 +302,7 @@ class Room extends Relay{
  async startSharing(){
   if(!this.tab)throw Error('Open a music tab first.')
   const streamId=await chrome.tabCapture.getMediaStreamId({targetTabId:this.tab}).catch(e=>{
-   throw Error(/invoked|activeTab|permission/i.test(e.message)?'Go to the music tab, click the Listen Together icon, then turn on audio sharing.':e.message)
+   throw Error(/invoked|activeTab|permission/i.test(e.message)?'Go to your music tab and click the Listen Together icon in the toolbar — sharing starts automatically.':e.message)
   })
   await audio({type:'capture',streamId})
   this.sharing=true;this.peers=new Map();this.snapshot(true)
