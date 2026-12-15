@@ -1,5 +1,5 @@
 chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true})
-importScripts('tracks.js','mqtt.min.js','relay.js','queue-store.js')
+importScripts('tracks.js','mqtt.min.js','relay.js','queue-store.js','search.js')
 const ports=new Set()
 let room
 function render(){
@@ -37,6 +37,10 @@ chrome.runtime.onConnect.addListener(p=>{
  if(p.name!=='panel')return
  ports.add(p);p.onDisconnect.addListener(()=>ports.delete(p))
  p.onMessage.addListener(async m=>{
+  if(typeof m.search==='string'){
+   find(m.search).then(items=>p.postMessage({search:{seq:m.seq,items}}),e=>p.postMessage({search:{seq:m.seq,error:e.message}}))
+   return
+  }
   try{
    if(m.start&&!room){
     const r=new Room(m)
@@ -61,13 +65,30 @@ chrome.tabs.onRemoved.addListener(id=>{
  if(room.host){room.status='Music tab closed · open any music app to continue';room.state=null;room.snapshot(true)}
  else render()
 })
+// Song search on the room's platform: YouTube directly; Spotify/SoundCloud through an open tab
+// of that site (it reuses the page's sign-in). Guests without such a tab ask the host.
+async function find(q,viaHost=true){
+ q=String(q).trim().slice(0,120)
+ const platform=room?.platform
+ if(!q||!platform)throw Error('Join a room to search.')
+ if(/youtube\.com$/.test(platform))return ytSearch(q,platform)
+ let tabId=room.host?room.tab:null
+ if(!tabId)tabId=(await chrome.tabs.query({url:'https://'+platform+'/*'}))[0]?.id
+ if(tabId){
+  const r=await chrome.tabs.sendMessage(tabId,{search:q}).catch(()=>({error:'Refresh the '+platform.replace(/^open\./,'')+' tab and try again.'}))
+  if(r?.error)throw Error(r.error)
+  return r.items||[]
+ }
+ if(!room.host&&viaHost)return room.askHost(q)
+ throw Error('Open '+platform.replace(/^open\./,'')+' in a tab to search.')
+}
 // Optional song details sent with a queue request (from search results).
 function meta(m){
  if(!m||typeof m!=='object')return {}
  const out={}
  if(typeof m.title==='string')out.title=m.title.slice(0,150)
  if(typeof m.artist==='string')out.artist=m.artist.slice(0,100)
- if(typeof m.thumb==='string'&&/^https:\/\/i\d?\.ytimg\.com\//.test(m.thumb))out.thumb=m.thumb.slice(0,300)
+ if(typeof m.thumb==='string'&&/^https:\/\/(i\d?\.ytimg\.com|i\.scdn\.co|[\w-]+\.sndcdn\.com)\//.test(m.thumb))out.thumb=m.thumb.slice(0,300)
  if(typeof m.length==='string'&&/^[\d:]{1,9}$/.test(m.length))out.length=m.length
  return out
 }
@@ -80,6 +101,8 @@ class Room extends Relay{
   this.queue=[];this.chat=[];this.auto=true;this.offset=0
   // Host controls: what guests may do. banned holds removed guests for this room.
   this.rules={queue:true,chat:true,control:false};this.banned=new Set()
+  // Guests listen through the host's shared audio unless they choose their own music app.
+  this.ownPlayer=false;this.asks=new Map()
   this.status='Connecting…';this.last=Date.now()
  }
  members(){
@@ -102,7 +125,7 @@ class Room extends Relay{
  view(){
   const {host,invite,platform,state,status,queue,chat,auto,reaction,id,offset,online}=this
   const peersUp=this.host?[...(this.peers||new Map()).values()].filter(p=>p.state==='connected').length:0
-  return {rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
+  return {ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
    names:[...this.users.values()].map(u=>u.name)}
  }
  close(error){
@@ -123,6 +146,12 @@ class Room extends Relay{
    return audio({type:'volume',volume:this.volume/100}).catch(()=>{})
   }
   if(Number.isFinite(action.volume))return this.local(action.volume)
+  if(typeof action.ownPlayer==='boolean'&&!this.host){
+   this.ownPlayer=action.ownPlayer;this.target=null
+   if(this.ownPlayer){this.listening=false;closeAudio();if(this.state&&this.valid(this.state.url))this.follow()}
+   else{this.playing=false;if(this.tab)chrome.tabs.sendMessage(this.tab,{transport:'pause'}).catch(()=>{})}
+   return render()
+  }
   if(typeof action.share==='boolean'){
    if(!this.host)throw Error('Only the host can share audio.')
    return action.share?this.startSharing():this.stopSharing()
@@ -168,7 +197,8 @@ class Room extends Relay{
     return
    }
    if(m.kick){if(m.kick===this.id)this.close('The host removed you from the room.');return}
-   if(m.rtc){if(m.rtc.to===this.id)this.acceptAudio(m.rtc.sdp);return}
+   if(m.found){const a=this.asks.get(m.found.n);if(m.found.to===this.id&&a){this.asks.delete(m.found.n);m.found.error?a.no(Error(m.found.error)):a.ok(Array.isArray(m.found.items)?m.found.items.slice(0,8):[])};return}
+   if(m.rtc){if(m.rtc.to===this.id&&!this.ownPlayer)this.acceptAudio(m.rtc.sdp);return}
    if(m.rules&&typeof m.rules==='object')this.rules={queue:m.rules.queue!==false,chat:m.rules.chat!==false,control:m.rules.control===true}
    if(!sites.includes(m.platform))return
    if(this.platform&&m.platform!==this.platform)this.target=null
@@ -182,7 +212,10 @@ class Room extends Relay{
     this.users=m.members?new Map(m.members.map(u=>[u.id,u])):new Map(m.names.map((name,i)=>[i,{name}]))
     this.queue=m.queue;this.auto=m.auto;this.chat=m.chat;this.reaction=m.reaction
    }
-   if(this.audio){
+   if(!this.ownPlayer&&!this.audio){
+    this.state=m.state?.title?m.state:null
+    this.status='Waiting for the host to share audio'
+   }else if(!this.ownPlayer){
     this.volume??=100
     this.state=m.state?.title?m.state:null
     this.status=this.listening?'Listening to the host’s audio':'Connecting to the host’s audio…'
@@ -200,6 +233,11 @@ class Room extends Relay{
   const name=m.name.slice(0,24)
   this.users.set(id,{name,time:Date.now(),playing:typeof m.playing==="boolean"?m.playing:this.users.get(id)?.playing})
   if(m.ping)this.publish({pong:m.ping,to:id,now:Date.now()})
+  if(m.search&&!local&&typeof m.search.q==='string'){
+   const u=this.users.get(id);if(Date.now()-(u.searchAt||0)<1500)return;u.searchAt=Date.now()
+   find(m.search.q,false).then(items=>this.publish({found:{to:id,n:m.search.n,items}}),e=>this.publish({found:{to:id,n:m.search.n,error:e.message}}))
+   return
+  }
   if(m.rtc&&!local&&typeof m.rtc.sdp==='string'&&this.sharing){audio({type:'answer',peer:id,sdp:m.rtc.sdp}).catch(()=>{});return}
   if(a){
    if(!local&&a.transport&&this.rules.control&&['toggle','next','prev'].includes(a.transport))this.transport(a.transport).catch(()=>{})
@@ -222,6 +260,14 @@ class Room extends Relay{
    }
   }
   this.snapshot(true)
+ }
+ askHost(q){
+  return new Promise((ok,no)=>{
+   const n=Math.random().toString(36).slice(2,10)
+   this.asks.set(n,{ok,no})
+   this.publish({id:this.id,name:this.name,search:{q,n}})
+   setTimeout(()=>{if(this.asks.delete(n))no(Error('The host didn’t answer. Try again.'))},12000)
+  })
  }
  transport(kind){
   if(kind==='next'&&this.queue.length)return this.advance(this.queue[0])
@@ -279,7 +325,7 @@ class Room extends Relay{
   if(!ready)return
   const wasSharing=this.sharing
   if(wasSharing)await this.stopSharing().catch(()=>{})
-  this.tab=next.id
+  this.tab=next.id;this.shareTried=false
   const platform=new URL(next.url).hostname
   if(platform!==this.platform){this.platform=platform;this.queue=this.queue.filter(q=>this.valid(q.url));this.pending=null}
   this.state=null;this.status='Switched to '+platform.replace(/^(www|open)\./,'')
@@ -310,6 +356,10 @@ class Room extends Relay{
   }
   if(this.busy)return
   await this.findTab().catch(()=>{})
+  if(!this.sharing&&!this.shareTried&&this.tab){
+   this.shareTried=true
+   this.startSharing().then(()=>{this.shareError=''},e=>{this.shareError=e.message;render()})
+  }
   if(this.sharing){
    const t=this.tab&&await chrome.tabs.get(this.tab).catch(()=>null)
    if(!t)await this.stopSharing().catch(()=>{})

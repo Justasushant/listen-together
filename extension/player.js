@@ -96,6 +96,14 @@ chrome.runtime.onMessage.addListener((m,_,reply)=>{
   reply(true);return
  }
  if(m.transport){reply(transport(m.transport));return}
+ if(m.search){
+  const id=Math.random().toString(36).slice(2)
+  const done=e=>{if(e.source!==window||e.data?.ltResult?.id!==id)return;window.removeEventListener('message',done);clearTimeout(t);reply(e.data.ltResult)}
+  const t=setTimeout(()=>{window.removeEventListener('message',done);reply({error:'Search timed out. Refresh the music tab.'})},10000)
+  window.addEventListener('message',done)
+  window.postMessage({ltSearch:{id,q:m.search}},location.origin)
+  return true
+ }
  if(m.read){reply(read());return}
  if(m.sync){sync(m.sync).then(reply,()=>reply('Waiting for player'));return true}
 })

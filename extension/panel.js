@@ -141,23 +141,6 @@ el('snack').onclick=()=>tab('chat')
 
 // --- Song search (YouTube / YouTube Music rooms) ---
 const isLink=v=>/^(https?:\/\/|www\.|youtu\.be\/|[\w-]+\.(com|be|link)\/)/i.test(v.trim())
-async function ytSearch(q){
- const r=await fetch('https://www.youtube.com/results?search_query='+encodeURIComponent(q)+'&sp=EgIQAQ%253D%253D',{credentials:'omit'})
- const html=await r.text()
- const raw=html.match(/ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/)?.[1]
- if(!raw)throw Error('no data')
- const out=[]
- ;(function walk(o){
-  if(!o||typeof o!=='object'||out.length>=8)return
-  const v=o.videoRenderer
-  if(v?.videoId&&v.lengthText){
-   out.push({id:v.videoId,title:v.title?.runs?.map(x=>x.text).join('')||'Untitled',artist:v.ownerText?.runs?.[0]?.text||'',length:v.lengthText.simpleText||'',thumb:'https://i.ytimg.com/vi/'+v.videoId+'/mqdefault.jpg'})
-   return
-  }
-  for(const k in o)walk(o[k])
- })(JSON.parse(raw))
- return out
-}
 function results(list,note){
  const box=el('results')
  box.hidden=!list&&!note
@@ -172,8 +155,7 @@ function results(list,note){
   meta.append(t,sub)
   const add=document.createElement('button');add.className='tiny add';add.setAttribute('aria-label','Add to queue');add.append(icon('i-plus'))
   row.onclick=()=>{
-   const yt=platform==='music.youtube.com'?'music.youtube.com':'www.youtube.com'
-   send({request:'https://'+yt+'/watch?v='+r.id,meta:{title:r.title,artist:r.artist,thumb:r.thumb,length:r.length}})
+   send({request:r.url,meta:{title:r.title,artist:r.artist,thumb:r.thumb,length:r.length}})
    el('request').value='';results(null)
   }
   row.append(th,meta,add);box.append(row)
@@ -183,13 +165,9 @@ el('request').addEventListener('input',()=>{
  const q=el('request').value.trim()
  clearTimeout(searchTimer)
  if(!q||isLink(q))return results(null)
- if(!/youtube\.com$/.test(platform||''))return results(null,'Search works in YouTube and YouTube Music rooms. In this room, paste a song link.')
- results(null,'Searching…')
+ results(null,'Searching '+(platform||'').replace(/^(www|open)\./,'')+'…')
  const seq=++searchSeq
- searchTimer=setTimeout(async()=>{
-  try{const list=await ytSearch(q);if(seq===searchSeq)list.length?results(list):results(null,'No songs found.')}
-  catch{if(seq===searchSeq)results(null,'Search is unavailable right now. Paste a song link instead.')}
- },350)
+ searchTimer=setTimeout(()=>{try{port.postMessage({search:q,seq})}catch{}},350)
 })
 
 let port
@@ -269,7 +247,7 @@ function trackName(url){
 function songRow(q,id,full){
  const row=document.createElement('div');row.className='song'
  const th=document.createElement('div');th.className='thumb'
- if(q.thumb&&/^https:\/\/i\d?\.ytimg\.com\//.test(q.thumb))th.style.backgroundImage=`url("${q.thumb}")`
+ if(q.thumb&&/^https:\/\/(i\d?\.ytimg\.com|i\.scdn\.co|[\w-]+\.sndcdn\.com)\//.test(q.thumb))th.style.backgroundImage=`url("${q.thumb}")`
  else{th.append(icon('i-note'));paint(th,q.url)}
  const meta=document.createElement('div');meta.className='meta'
  const t=document.createElement('b'),sub=document.createElement('span')
@@ -295,6 +273,11 @@ function queue(list,id){
 }
 
 function onMessage(m){
+ if(m.search){
+  if(m.search.seq!==searchSeq)return
+  if(m.search.error)return results(null,m.search.error)
+  return m.search.items.length?results(m.search.items):results(null,'No songs found.')
+ }
  if(m.error)return error(m.error)
  el('home').hidden=!m.closed;el('room').hidden=!!m.closed
  if(m.closed){tab('player');unread=0;badge();prevChat=null;state=null;queueKey=chatKey=null;el('live').textContent='';return}
@@ -345,9 +328,16 @@ function onMessage(m){
  if(host&&account)renderFriendInvites()
  el('shareRow').hidden=!host
  el('share').checked=!!m.sharing
- el('shareSub').textContent=m.sharing?'Streaming to '+m.peersUp+' of '+Math.max(0,members.length-1)+' listener'+(members.length===2?'':'s'):'Guests hear your music without opening any app'
- el('audioInfo').hidden=host||!m.audio
- el('audioSub').textContent=m.listening?'You’re hearing it here — no music app needed':'Connecting to the host’s audio…'
+ el('shareSub').textContent=m.shareError&&!m.sharing?m.shareError:m.sharing?'Streaming to '+m.peersUp+' of '+Math.max(0,members.length-1)+' listener'+(members.length===2?'':'s'):'Guests hear your music without opening any app'
+ el('audioInfo').hidden=host
+ if(!host){
+  const [t,sub]=m.ownPlayer?['Playing in your own music app','Synced to the host’s song and position']
+   :m.audio?(m.listening?['Listening here','The host’s audio plays in this extension — no app needed']:['Connecting to the host’s audio…','This takes a few seconds'])
+   :['Waiting for the host’s audio','Music plays right here once the host shares it']
+  el('audioTitle').textContent=t;el('audioSub').textContent=sub
+  el('ownBtn').textContent=m.ownPlayer?'Listen here':'Use my app'
+  el('ownBtn').title=m.ownPlayer?'Hear the host’s audio in the extension':'Open the song in your own Spotify/YouTube instead'
+ }
  el('autoSwitch').disabled=!host;el('autoSwitch').checked=!!auto
  if(queueKey!==JSON.stringify(m.queue)){queueKey=JSON.stringify(m.queue);queue(m.queue,m.id)}
  if(chatKey!==JSON.stringify(m.chat)){
@@ -551,3 +541,5 @@ async function refreshMe(){
  }catch{renderAccount()}
 }
 refreshMe();setInterval(refreshMe,20000)
+
+el('ownBtn').onclick=()=>send({ownPlayer:el('ownBtn').textContent==='Use my app'})
