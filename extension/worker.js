@@ -285,7 +285,7 @@ class Room extends Relay{
     this.chat.push({name,text:a.chat.trim().slice(0,300)})
     this.chat=this.chat.slice(-30)
    }
-   if(Number.isInteger(a.react)&&a.react>=0&&a.react<8)this.reaction={name,index:a.react,at:Date.now()}
+   if(Number.isInteger(a.react)&&a.react>=0&&a.react<12)this.reaction={name,index:a.react,at:Date.now()}
    if((local||this.rules.queue)&&this.valid(a.request)&&this.queue.length<30&&!this.queue.some(q=>q.url===a.request))
     this.queue.push({name,url:a.request,id:crypto.randomUUID(),votes:[],order:Date.now(),...meta(a.meta)})
    const q=this.queue.find(q=>q.id===a.item)
@@ -452,6 +452,11 @@ class Room extends Relay{
     const nearEnd=prev&&!prev.paused&&prev.duration-prev.pos<2.5
     const ended=s.ended||s.pos>=s.duration||nearEnd&&(prev.url!==url||s.pos<1||s.paused&&s.duration-s.pos<=1)
     this.state={...s,url,at:Date.now()}
+    if(this.platform==='open.spotify.com'&&this.canvasFor!==url){
+     this.canvasFor=url;this.canvasUrl=''
+     chrome.tabs.sendMessage(this.tab,{canvas:url}).then(u=>{if(this.canvasFor===url&&typeof u==='string'){this.canvasUrl=u;this.snapshot(true)}}).catch(()=>{})
+    }
+    if(this.canvasFor===url&&this.canvasUrl)this.state.canvas=this.canvasUrl
     this.status=(s.paused?'Paused':'Playing')+' · '+this.platform
     if(this.auto&&ended&&this.queue.length)this.advance(this.queue[0])
    }else if(s.title&&this.platform==='open.spotify.com'){

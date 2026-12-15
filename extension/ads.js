@@ -1,7 +1,8 @@
 // Built-in ad blocker, content side. Network ads are blocked by ads.json; this handles
 // ads that come through the player itself:
 //  - YouTube / YouTube Music: mute, fast-forward and click "Skip" on video ads.
-//  - Spotify / SoundCloud: audio ads can't be skipped, so the tab is muted until the ad ends.
+//  - Spotify / SoundCloud: audio ads are fast-forwarded (search-main.js) and the tab is muted
+//    until the ad ends, in case the player refuses to skip.
 let adOn=true,adMuted=false,adVideoMuted=false
 chrome.storage.local.get('adblock').then(v=>{adOn=v.adblock!==false;mark()})
 chrome.storage.onChanged.addListener(c=>{if(c.adblock){adOn=c.adblock.newValue!==false;mark()}})
@@ -29,5 +30,6 @@ function audioAd(){
 setInterval(()=>{
  const yt=/(^|\.)youtube\.com$/.test(location.hostname)
  const ad=adOn&&(yt?youtubeAd():audioAd())
+ if(!yt&&(ad||adMuted))window.postMessage({ltAd:ad},location.origin)
  if(!yt&&ad!==adMuted){adMuted=ad;chrome.runtime.sendMessage({adMute:ad}).catch(()=>{})}
 },400)

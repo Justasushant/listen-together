@@ -37,7 +37,52 @@
     "advertising.com",
     "serving-sys.com",
     "bidswitch.net",
-    "imasdk.googleapis.com"
+    "imasdk.googleapis.com",
+    "adcolony.com",
+    "applovin.com",
+    "unityads.unity3d.com",
+    "ads.yahoo.com",
+    "ads.pubmatic.com",
+    "adtech.com",
+    "contextweb.com",
+    "gumgum.com",
+    "sovrn.com",
+    "lijit.com",
+    "yieldlab.net",
+    "adition.com",
+    "mgid.com",
+    "revcontent.com",
+    "exoclick.com",
+    "juicyads.com",
+    "trafficjunky.net",
+    "hilltopads.net",
+    "a-ads.com",
+    "coinzilla.com",
+    "bidvertiser.com",
+    "infolinks.com",
+    "media.net",
+    "adroll.com",
+    "quantserve.com",
+    "scorecardresearch.com",
+    "doubleverify.com",
+    "adsafeprotected.com",
+    "flashtalking.com",
+    "innovid.com",
+    "springserve.com",
+    "spotx.tv",
+    "spotxchange.com",
+    "freewheel.tv",
+    "fwmrm.net",
+    "tremorhub.com",
+    "lkqd.net",
+    "vidoomy.com",
+    "primis.tech",
+    "connatix.com",
+    "ezoic.net",
+    "adthrive.com",
+    "mediavine.com",
+    "adpushup.com",
+    "googletagservices.com"
    ],
    "excludedResourceTypes": [
     "main_frame"
@@ -195,6 +240,110 @@
   },
   "condition": {
    "urlFilter": "||api-v2.soundcloud.com/promoted",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 14,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||spotify.com/ads/",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 15,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||spotify.com/ad-logic/",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 16,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||spotify.com/ads-",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 17,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||spotify.com/sponsoredplaylist/",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 18,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||spotify.com/gabo-receiver-service/v3/events/*Ad",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 19,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||pagead2.googlesyndication.com^",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 20,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||audio-ads",
+   "excludedResourceTypes": [
+    "main_frame"
+   ]
+  }
+ },
+ {
+  "id": 21,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "urlFilter": "||spotify.com/*/ads/",
    "excludedResourceTypes": [
     "main_frame"
    ]

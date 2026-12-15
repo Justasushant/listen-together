@@ -21,6 +21,30 @@
    }
   }catch{}
  }
+ // Ad skipper: remember every audio/video element the player uses, so an ad can be muted and
+ // fast-forwarded the moment the extension sees one (Spotify/SoundCloud don't put them in the page).
+ const media=new Set()
+ const origPlay=HTMLMediaElement.prototype.play
+ HTMLMediaElement.prototype.play=function(){media.add(this);return origPlay.apply(this,arguments)}
+ const origCreate=document.createElement
+ document.createElement=function(tag){const el=origCreate.apply(this,arguments);if(/^(audio|video)$/i.test(String(tag)))media.add(el);return el}
+ let skipping=false
+ window.addEventListener('message',e=>{
+  if(e.source!==window||typeof e.data?.ltAd!=='boolean')return
+  if(e.data.ltAd){
+   skipping=true
+   for(const m of media){
+    try{
+     m.muted=true
+     if(Number.isFinite(m.duration)&&m.duration>0&&m.duration<120&&m.currentTime<m.duration-.4)m.currentTime=m.duration-.2
+     m.playbackRate=16
+    }catch{}
+   }
+  }else if(skipping){
+   skipping=false
+   for(const m of media){try{m.playbackRate=1;m.muted=false}catch{}}
+  }
+ })
  const origFetch=window.fetch
  window.fetch=function(input,init){
   try{
@@ -67,6 +91,24 @@
   })(x,0)
   return best
  }
+ // Every track object anywhere in a response (used if Spotify changes its result layout).
+ function allTracks(x){
+  const out=[]
+  ;(function walk(o,depth){
+   if(!o||typeof o!=='object'||depth>8||out.length>=12)return
+   if(typeof o.uri==='string'&&/^spotify:track:[A-Za-z0-9]{22}$/.test(o.uri)){out.push(spotifyItem(o));return}
+   for(const k in o)walk(o[k],depth+1)
+  })(x,0)
+  return out
+ }
+ // Missing name or cover? Ask Spotify's public oEmbed (same site, no sign-in needed).
+ async function fillIn(t){
+  if(t.title&&t.thumb)return t
+  try{
+   const d=await (await origFetch('https://open.spotify.com/oembed?url='+encodeURIComponent(t.url))).json()
+   return {...t,title:t.title||d.title||'',thumb:t.thumb||d.thumbnail_url||''}
+  }catch{return t}
+ }
  const spotifyItem=x=>{
   const d=trackObject(x)
   if(!d)return null
@@ -107,13 +149,42 @@
     const data=await r.json()
     const list=data.data?.searchV2?.tracksV2?.items||data.data?.searchV2?.tracks?.items||[]
     const seen=new Set()
-    const items=list.map(spotifyItem).filter(t=>t&&t.title&&!seen.has(t.url)&&seen.add(t.url))
+    let items=list.map(spotifyItem).filter(Boolean)
+    if(!items.length)items=allTracks(data.data||data)
+    items=items.filter(t=>t&&!seen.has(t.url)&&seen.add(t.url)).slice(0,8)
+    items=await Promise.all(items.map(fillIn))
+    items=items.filter(t=>t.title)
     if(items.length||!data.errors)return items.slice(0,8)
     status='query'
    }
   }
   throw Error(status===401?'Spotify sign-in expired. Refresh the Spotify tab.':status===429?'Spotify is limiting searches. Wait a minute and try again.'
    :!hash?'Search once inside Spotify (top search bar), then try here again.':'Spotify search failed ('+status+'). Refresh the Spotify tab and try again.')
+ }
+ // Spotify Canvas: the short looping video shown behind some songs in Spotify.
+ let canvasHash=''
+ async function findCanvasHash(){
+  if(canvasHash)return canvasHash
+  const urls=new Set([...document.scripts].map(s=>s.src),...performance.getEntriesByType('resource').map(e=>e.name))
+  for(const u of urls){
+   if(!/^https:\/\/(open\.spotifycdn\.com|open\.spotify\.com)\/.*\.js(\?|$)/.test(u))continue
+   try{const m=(await (await origFetch(u)).text()).match(/"canvas","query","([0-9a-f]{64})"/);if(m)return canvasHash=m[1]}catch{}
+  }
+  return ''
+ }
+ async function canvas(trackUrl){
+  const id=String(trackUrl).match(/track\/([A-Za-z0-9]{22})/)?.[1]
+  if(!spotify||!id||!token)return ''
+  const hash=await findCanvasHash()
+  if(!hash)return ''
+  const headers={authorization:token,'content-type':'application/json;charset=UTF-8','app-platform':'WebPlayer',accept:'application/json'}
+  if(clientToken)headers['client-token']=clientToken
+  if(appVersion)headers['spotify-app-version']=appVersion
+  const r=await origFetch('https://api-partner.spotify.com/pathfinder/v2/query',{method:'POST',headers,
+   body:JSON.stringify({variables:{trackUri:'spotify:track:'+id},operationName:'canvas',extensions:{persistedQuery:{version:1,sha256Hash:hash}}})})
+  if(!r.ok)return ''
+  const c=(await r.json()).data?.trackUnion?.canvas
+  return typeof c?.url==='string'&&/\.mp4(\?|$)/.test(c.url)?c.url:''
  }
  async function search(q){
   if(spotify)return spotifySearch(q)
@@ -127,6 +198,11 @@
   }))
  }
  window.addEventListener('message',e=>{
+  if(e.source===window&&e.data?.ltCanvas){
+   const {id,url}=e.data.ltCanvas
+   canvas(url).then(u=>window.postMessage({ltCanvasResult:{id,url:u}},location.origin),()=>window.postMessage({ltCanvasResult:{id,url:''}},location.origin))
+   return
+  }
   if(e.source!==window||!e.data?.ltSearch)return
   const {id,q}=e.data.ltSearch
   search(String(q).slice(0,120)).then(items=>window.postMessage({ltResult:{id,items}},location.origin),err=>window.postMessage({ltResult:{id,error:err.message}},location.origin))

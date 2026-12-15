@@ -96,6 +96,14 @@ chrome.runtime.onMessage.addListener((m,_,reply)=>{
   reply(true);return
  }
  if(m.transport){reply(transport(m.transport));return}
+ if(m.canvas){
+  const id=Math.random().toString(36).slice(2)
+  const done=e=>{if(e.source!==window||e.data?.ltCanvasResult?.id!==id)return;window.removeEventListener('message',done);clearTimeout(t);reply(e.data.ltCanvasResult.url||'')}
+  const t=setTimeout(()=>{window.removeEventListener('message',done);reply('')},8000)
+  window.addEventListener('message',done)
+  window.postMessage({ltCanvas:{id,url:m.canvas}},location.origin)
+  return true
+ }
  if(m.search){
   const id=Math.random().toString(36).slice(2)
   const done=e=>{if(e.source!==window||e.data?.ltResult?.id!==id)return;window.removeEventListener('message',done);clearTimeout(t);reply(e.data.ltResult)}

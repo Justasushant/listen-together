@@ -1,5 +1,5 @@
 const el=id=>document.getElementById(id),error=t=>el('error').textContent=t
-const symbols=['❤️','🔥','✨','👍','😂','🎉','👏','😮'],emoteNames=['Love','Fire','Sparkle','Like','Laugh','Party','Clap','Wow']
+const symbols=['❤️','🔥','✨','👍','😂','🎉','👏','😮','🥹','💃','🎶','🙌'],emoteNames=['Love','Fire','Sparkle','Like','Laugh','Party','Clap','Wow','Touched','Dance','Vibes','Raise hands']
 let rules={queue:true,chat:true,control:false},account=null,lastMe=null,roomInvite=null,roomTitle=''
 let unread=0,prevChat=null,snackTimer,searchTimer,searchSeq=0
 let host,invite,platform,state,offset,auto,liveTimer,lastReaction,queueKey,chatKey,current='player',lastQueue=[],volumeUntil=0
@@ -26,7 +26,7 @@ function tab(name){
  current=name
  document.querySelectorAll('.page').forEach(p=>p.hidden=p.dataset.page!==name)
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===name))
- setIcon(document.querySelector('[data-tab=player]'),name==='player'?'i-play':'i-play-o')
+ document.querySelectorAll('#tabs [data-tab]').forEach(b=>setIcon(b,'t-'+b.dataset.tab+(b.dataset.tab===name?'-f':'')))
  el('hero').hidden=name!=='player';el('chat').hidden=name!=='chat'
  el('miniWrap').classList.toggle('overlay',name==='player')
  document.querySelector('.scroll').scrollTop=0
@@ -88,6 +88,20 @@ function floatReaction(emoji,name){
  box.append(f)
  while(box.children.length>14)box.firstChild.remove()
 }
+// Drag (or scroll the wheel) to slide the emoji dock sideways; a real drag doesn't send a reaction.
+;(()=>{
+ const d=el('emotes');let down=null,moved=false
+ d.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;down={x:e.clientX,left:d.scrollLeft};moved=false})
+ window.addEventListener('pointermove',e=>{
+  if(!down)return
+  const dx=e.clientX-down.x
+  if(Math.abs(dx)>4){moved=true;d.classList.add('dragging')}
+  d.scrollLeft=down.left-dx
+ })
+ window.addEventListener('pointerup',()=>{down=null;setTimeout(()=>d.classList.remove('dragging'),0)})
+ d.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true)
+ d.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&d.scrollWidth>d.clientWidth){d.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false})
+})()
 el('toggle').onclick=el('mini-toggle').onclick=()=>send({transport:'toggle'})
 el('next').onclick=()=>send({transport:'next'})
 el('prev').onclick=()=>send({transport:'prev'})
@@ -308,6 +322,7 @@ function onMessage(m){
   el('percent').textContent=el('volume').disabled?'Use player':m.volume+'%'
  }
  showCover(state?.cover)
+ showCanvas(state?.canvas,!!state&&!state.paused)
  requestAnimationFrame(collapse)
  el('song').textContent=el('mini-song').textContent=state?.title||'Waiting for music'
  el('artist').textContent=el('mini-artist').textContent=state?.artist||(platform||'').replace(/^(www|open)\./,'')
@@ -543,3 +558,18 @@ async function refreshMe(){
 refreshMe();setInterval(refreshMe,20000)
 
 el('ownBtn').onclick=()=>send({ownPlayer:el('ownBtn').textContent==='Use my app'})
+
+// Spotify Canvas: play the song's looping video behind the player (falls back to the cover image).
+let canvasSrc=''
+function showCanvas(raw,playing){
+ let src=''
+ try{const u=new URL(raw);if(u.protocol==='https:'&&/(^|\.)(scdn\.co|spotifycdn\.com)$/.test(u.hostname)&&/\.mp4$/.test(u.pathname))src=u.href}catch{}
+ for(const v of [el('canvas'),el('mini-canvas')]){
+  if(canvasSrc!==src){
+   v.hidden=true
+   if(src){v.src=src;v.oncanplay=()=>{v.hidden=false;if(playing)v.play().catch(()=>{})};v.onerror=()=>v.hidden=true}
+   else v.removeAttribute('src')
+  }else if(src&&!v.hidden){playing?v.play().catch(()=>{}):v.pause()}
+ }
+ canvasSrc=src
+}
