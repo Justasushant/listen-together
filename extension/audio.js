@@ -44,7 +44,8 @@ async function handle(m){
   case 'capture':{
    stop()
    stream=await navigator.mediaDevices.getUserMedia({audio:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:m.streamId}},video:false})
-   play(stream,1) // capturing silences the tab, so keep playing it for the host
+   gain=m.volume??1
+   play(stream,gain) // capturing silences the tab, so play it here for the host at their own level
    return {ok:true}
   }
   case 'offer':{

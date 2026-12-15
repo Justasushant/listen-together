@@ -135,7 +135,7 @@ class Room extends Relay{
   if(!this.host&&this.audio)return
   if(!this.tab)return
   const info=await chrome.tabs.sendMessage(this.tab,{local:true,volume}).catch(()=>null)
-  this.volume=info?.volume
+  if(!this.sharing)this.volume=info?.volume
   const playing=!!info?.playing&&(this.host||track(info.url)===this.state?.url)
   if(this.host){
    const me=this.users.get(this.id)
@@ -165,6 +165,10 @@ class Room extends Relay{
  }
  act(action){
   if(Number.isFinite(action.volume)&&!this.host&&this.audio){
+   this.volume=Math.max(0,Math.min(100,action.volume));render()
+   return audio({type:'volume',volume:this.volume/100}).catch(()=>{})
+  }
+  if(Number.isFinite(action.volume)&&this.host&&this.sharing){
    this.volume=Math.max(0,Math.min(100,action.volume));render()
    return audio({type:'volume',volume:this.volume/100}).catch(()=>{})
   }
@@ -304,12 +308,19 @@ class Room extends Relay{
   const streamId=await chrome.tabCapture.getMediaStreamId({targetTabId:this.tab}).catch(e=>{
    throw Error(/invoked|activeTab|permission/i.test(e.message)?'Go to your music tab and click the Listen Together icon in the toolbar — sharing starts automatically.':e.message)
   })
-  await audio({type:'capture',streamId})
-  this.sharing=true;this.peers=new Map();this.snapshot(true)
+  const level=Number.isFinite(this.volume)?this.volume:100
+  await audio({type:'capture',streamId,volume:level/100})
+  this.sharing=true;this.peers=new Map();this.volume=level
+  // The player itself goes to 100% so guests get the full signal; each guest has their own slider.
+  chrome.tabs.sendMessage(this.tab,{local:true,volume:100}).catch(()=>{})
+  this.snapshot(true)
  }
  async stopSharing(){
+  const was=this.sharing
   this.sharing=false;this.peers=new Map()
-  await closeAudio();this.snapshot(true)
+  await closeAudio()
+  if(was&&this.tab&&Number.isFinite(this.volume))chrome.tabs.sendMessage(this.tab,{local:true,volume:this.volume}).catch(()=>{})
+  this.snapshot(true)
  }
  async offerAudio(){
   if(!this.sharing)return
