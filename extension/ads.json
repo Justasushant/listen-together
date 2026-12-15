@@ -1,0 +1,1 @@
+[{"id":1,"priority":1,"action":{"type":"block"},"condition":{"initiatorDomains":["music.youtube.com","www.youtube.com","soundcloud.com","open.spotify.com"],"requestDomains":["doubleclick.net","googlesyndication.com","googleadservices.com","adsrvr.org","adnxs.com","amazon-adsystem.com"],"excludedResourceTypes":["main_frame"]}}]

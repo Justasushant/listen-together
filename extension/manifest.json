@@ -1,0 +1,9 @@
+{"manifest_version":3,"name":"Listen Together","version":"0.2.4","minimum_chrome_version":"116",
+"permissions":["sidePanel","storage","declarativeNetRequest"],
+"host_permissions":["https://listen-together-livid.vercel.app/*","https://open.spotify.com/*","https://music.youtube.com/*","https://www.youtube.com/*","https://soundcloud.com/*"],
+"icons":{"128":"logo.png"},"action":{"default_icon":"logo.png","default_title":"Listen together"},"background":{"service_worker":"worker.js"},
+"side_panel":{"default_path":"panel.html"},
+"declarative_net_request":{"rule_resources":[{"id":"ads","enabled":true,"path":"ads.json"}]},
+"content_scripts":[{"matches":["https://open.spotify.com/*","https://music.youtube.com/*","https://www.youtube.com/*","https://soundcloud.com/*"],"js":["spotify.js","player.js"]}]}
+
+

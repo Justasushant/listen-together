@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Listen Together</title><link rel="stylesheet" href="style.css">
+<header><strong><img src="logo.png" width="32" alt=""> Listen Together</strong><button id="theme" aria-label="Switch theme">☼</button></header>
+<main id="home">
+<div class="record"><div>♪</div></div>
+<h1>Listen together.</h1>
+<p>Rooms use an encrypted public test relay. Start a song in your active tab, then create a room. Or join a friend with an invite.</p>
+<label>Your name<input id="name" maxlength="24" placeholder="Name" autocomplete="off"></label>
+<button class="primary" id="create">Create room</button>
+<div class="divider">or</div>
+<input id="invite" aria-label="Invite" placeholder="Paste invite"><button id="join">Join room</button>
+<p>Spotify · YouTube Music · YouTube · SoundCloud</p>
+</main>
+<main hidden id="room">
+<div class="row"><b id="role"></b><button id="copy">Copy invite</button></div>
+<details><summary id="people"></summary><div id="members"></div></details>
+<div class="record small"><div>♪</div><img id="cover" alt="" referrerpolicy="no-referrer" hidden></div>
+<h2 id="song">Waiting for music</h2><div id="artist"></div>
+<progress id="progress" value="0" max="1"></progress>
+<div class="row"><span id="time"></span><span id="duration"></span></div>
+<p id="status"></p><label class="row" for="volume"><b>My volume</b><output id="percent">—</output></label><input type="range" id="volume" min="0" max="100" disabled>
+<div class="row" id="emotes"></div><div id="live" aria-live="polite"></div>
+<div class="row"><h3>Up next</h3><button id="auto">Auto · On</button></div>
+<form class="row" id="form"><input required id="request" placeholder="Paste a track link" aria-label="Track link"><button>Request</button></form>
+<div id="queue"></div>
+<h3>Room chat</h3><div id="messages" aria-live="polite"></div><form class="row" id="chat"><input id="text" placeholder="Message the room" maxlength="300" required><button>Send</button></form><button id="leave">Leave room</button>
+</main>
+<div id="error" role="alert"></div>
+<footer><label class="row">Block third-party ads<input type="checkbox" id="ads"></label></footer>
+<script src="tracks.js"></script><script src="panel.js"></script></html>

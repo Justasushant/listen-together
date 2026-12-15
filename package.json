@@ -1,0 +1,17 @@
+{
+  "name": "listen-together",
+  "version": "0.2.4",
+  "description": "",
+  "scripts": {
+    "test": "node test.js && node spotify-test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "mongodb": "^7.10.0",
+    "mqtt": "^5.17.0",
+    "ws": "^8.23.2"
+  }
+}

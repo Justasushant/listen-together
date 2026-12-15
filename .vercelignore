@@ -1,0 +1,8 @@
+*
+!api
+!api/queue.js
+!public
+!public/index.txt
+!package.json
+!package-lock.json
+!vercel.json

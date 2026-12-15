@@ -1,0 +1,15 @@
+node_modules/
+*.log
+*.zip
+extension/_metadata/
+
+.env*
+*.clixml
+.test-queue-id
+.vercel/
+Listen-Together/
+People-preview.png
+*.local
+*.pem
+.vercel
+.env*
