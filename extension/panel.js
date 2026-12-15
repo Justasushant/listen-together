@@ -1,5 +1,6 @@
 const el=id=>document.getElementById(id),error=t=>el('error').textContent=t
 const symbols=['❤️','🔥','✨','👍','😂','🎉','👏','😮','🥹','💃','🎶','🙌'],emoteNames=['Love','Fire','Sparkle','Like','Laugh','Party','Clap','Wow','Touched','Dance','Vibes','Raise hands']
+let roomKey=null,roomName='',nowKey=''
 let rules={queue:true,chat:true,control:false},account=null,lastMe=null,roomInvite=null,roomTitle=''
 let unread=0,prevChat=null,snackTimer,searchTimer,searchSeq=0
 let host,invite,platform,state,offset,auto,liveTimer,lastReaction,queueKey,chatKey,current='player',lastQueue=[],volumeUntil=0
@@ -298,9 +299,13 @@ function onMessage(m){
  }
  if(m.error)return error(m.error)
  el('home').hidden=!m.closed;el('room').hidden=!!m.closed
+ if(m.closed&&roomKey){roomKey=null;refreshMe()}
  if(m.closed){tab('player');unread=0;badge();prevChat=null;state=null;queueKey=chatKey=null;el('live').textContent='';return}
  ;({host,invite,platform,state,offset,auto}=m)
  roomInvite=invite;roomTitle=state?.title||''
+ const nk=[m.key,m.title,state?.title].join('|')
+ roomKey=m.key||null;roomName=m.title||''
+ if(nk!==nowKey){nowKey=nk;clearTimeout(window.nowT);window.nowT=setTimeout(refreshMe,1500)}
  el('copy').hidden=el('invite2').hidden=!host;el('copy').disabled=el('invite2').disabled=!m.online
  el('role').textContent=host?['Hosting',m.storage].filter(Boolean).join(' · '):'Listening · the host controls playback'
  el('leave').textContent=host?'End room':'Leave room'
@@ -430,6 +435,7 @@ function showCover(raw){
  }catch{}
  if(coverUrl===src)return
  coverUrl=src
+ coverTone(src)
  const set=v=>{el('art').style.backgroundImage=el('mini-art').style.backgroundImage=v;el('room').classList.toggle('has-art',!!v)}
  if(!src)return set('')
  const load=(url,fallback)=>{
@@ -539,6 +545,7 @@ function renderAccount(){
    pill('Decline','',async()=>{await api('respond',{id:p.id,accept:false}).catch(e=>error(e.message));refreshMe()}))
   return row
  }))
+ renderNow(me.friends)
  el('friendCount').textContent=me.friends.length?me.friends.filter(f=>f.online).length+' online':''
  el('friends').replaceChildren(...(me.friends.length?me.friends.map(p=>{
   const row=personRow(p)
@@ -567,7 +574,7 @@ async function refreshMe(){
  const {session}=await chrome.storage.local.get('session')
  if(!session){account=null;renderAccount();return}
  try{
-  lastMe=await api('me',{listening:roomTitle})
+  lastMe=await api('me',{listening:roomTitle,now:presenceOn()&&roomKey?{room:roomName,song:state?.title||'',artist:state?.artist||'',cover:state?.cover||'',platform,host:!!host,invite:roomKey}:null})
   account=lastMe.user;renderAccount()
   if(!el('room').hidden&&host)renderFriendInvites()
  }catch{renderAccount()}
@@ -702,7 +709,6 @@ function lyricsFor(st){
   const box=el('lyricLines');box.scrollTop=0
   box.replaceChildren(...res.lines.map(l=>Object.assign(document.createElement('p'),{textContent:l.text||' ',className:l.text?'':'gap',dir:'auto'})))
   box.classList.toggle('plain',!res.synced)
-  const h=hue(st.title);el('lyrics').style.setProperty('--ly',`linear-gradient(160deg,hsl(${h} 50% 34%),hsl(${(h+35)%360} 55% 20%))`)
   el('lyrics').hidden=false
  }
  if(lyricCache.has(key))return show(lyricCache.get(key))
@@ -727,4 +733,79 @@ el('lyricsMore').onclick=()=>{
  const big=el('lyrics').classList.toggle('big')
  el('lyricsMore').textContent=big?'Collapse':'Expand'
  lyricHold=0;lyricOn=-1
+}
+
+// --- Friends listening now (from the accounts API), with one-tap Join ---
+const presenceOn=()=>localStorage.presence!=='off'
+el('presence').checked=presenceOn()
+el('presence').onchange=()=>{localStorage.presence=el('presence').checked?'on':'off';refreshMe()}
+function renderNow(friends){
+ const live=(friends||[]).filter(f=>f.online&&f.now)
+ el('nowListening').hidden=!live.length
+ el('nowCount').textContent=live.length?live.length+' in a room':''
+ const key=JSON.stringify(live.map(f=>[f.id,f.now]))+'|'+roomKey
+ if(el('nowList').dataset.key===key)return
+ el('nowList').dataset.key=key
+ el('nowList').replaceChildren(...live.map(f=>{
+  const n=f.now,row=document.createElement('div');row.className='now-row'
+  const art=document.createElement('div');art.className='now-art'
+  if(n.cover&&/^https:\/\/([\w-]+\.)*(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|sndcdn\.com|ggpht\.com)\//.test(n.cover))art.style.backgroundImage=`url("${n.cover.replace(/["\\]/g,'')}")`
+  else{art.append(icon('i-note'));paint(art,n.song||f.name)}
+  const eq=document.createElement('i');eq.className='eq';eq.append(document.createElement('b'),document.createElement('b'),document.createElement('b'));art.append(eq)
+  const info=document.createElement('div');info.className='now-text'
+  const who=document.createElement('small');who.textContent=f.name+(n.host?' · hosting':'')
+  const song=document.createElement('b');song.textContent=n.song||'Waiting for music'
+  const where=document.createElement('small');where.textContent=[n.artist,n.room,siteName(n.platform)].filter(Boolean).join(' · ')
+  info.append(who,song,where)
+  row.append(art,info)
+  if(n.invite){
+   const here=n.invite===roomKey
+   const b=pill(here?'Joined':'Join',here?'':'solid',()=>{
+    if(here)return
+    if(!el('room').hidden)return error('Leave this room first, then join '+f.name+'.')
+    el('invite').value=n.invite
+    if(!el('name').value.trim())el('name').value=account?.name||''
+    start(false)
+   })
+   b.disabled=here;row.append(b)
+  }
+  return row
+ }))
+}
+
+// Lyrics card color, taken from the cover like Spotify: a colourful cover gives a deep version of
+// its main colour; a black-and-white cover gives grey.
+let toneFor=null
+function coverTone(src){
+ if(toneFor===src)return
+ toneFor=src
+ const set=c=>el('lyrics').style.setProperty('--ly',c)
+ if(!src)return set('#2c2c2e')
+ const img=new Image();img.crossOrigin='anonymous';img.referrerPolicy='no-referrer'
+ img.onload=()=>{
+  if(toneFor!==src)return
+  try{
+   const c=document.createElement('canvas');c.width=c.height=32
+   const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,32,32)
+   const d=x.getImageData(0,0,32,32).data
+   let all=[0,0,0],vivid=[0,0,0],nv=0,n=0
+   for(let i=0;i<d.length;i+=4){
+    const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b)
+    all[0]+=r;all[1]+=g;all[2]+=b;n++
+    if(mx-mn>48&&mx>40){vivid[0]+=r;vivid[1]+=g;vivid[2]+=b;nv++}
+   }
+   const [r,g,b]=nv>n*.12?vivid.map(v=>v/nv):all.map(v=>v/n)
+   const mx=Math.max(r,g,b)/255,mn=Math.min(r,g,b)/255,l=(mx+mn)/2
+   let h=0,sat=mx===mn?0:(mx-mn)/(1-Math.abs(2*l-1))
+   if(mx!==mn){
+    const R=r/255,G=g/255,B=b/255,dd=mx-mn
+    h=mx===R?((G-B)/dd)%6:mx===G?(B-R)/dd+2:(R-G)/dd+4
+    h=Math.round(h*60+360)%360
+   }
+   sat=nv>n*.12?Math.min(62,Math.round(sat*100)):0
+   set(`hsl(${h} ${sat}% ${sat?30:26}%)`)
+  }catch{set('#2c2c2e')}
+ }
+ img.onerror=()=>{if(toneFor===src)set('#2c2c2e')}
+ img.src=src
 }

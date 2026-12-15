@@ -365,3 +365,27 @@ html,body{overflow-x:hidden}
 .room-row .pill-btn{height:34px;min-width:0;padding:0 14px;font-size:13.5px}
 .room-row .avatar{width:40px;height:40px;font-size:16px}
 .lyric-lines p[dir]{unicode-bidi:plaintext}
+
+/* Lyrics card, cleaner: flat cover-derived colour, no glow or zoom */
+.lyrics{background:var(--ly,#2c2c2e);transition:background-color .6s}
+.lyric-lines p{transform:none!important;font-size:20px;letter-spacing:-.01em}
+.lyric-lines p.on{color:#fff}
+.lyric-lines p.past{color:rgba(255,255,255,.5)}
+.lyric-lines p{color:rgba(255,255,255,.38)}
+
+/* Friends listening now */
+#nowListening{margin:6px 0 14px}
+#nowListening .head,#signedIn>.head{display:flex;align-items:baseline;justify-content:space-between}
+#nowList{display:flex;flex-direction:column;gap:8px}
+.now-row{display:flex;align-items:center;gap:12px;padding:10px;border-radius:18px;background:var(--fill)}
+.now-art{position:relative;width:52px;height:52px;flex:0 0 52px;border-radius:12px;background:center/cover no-repeat;display:grid;place-items:center;color:#fff;overflow:hidden}
+.now-art .eq{position:absolute;right:4px;bottom:4px;display:flex;align-items:flex-end;gap:2px;height:12px;padding:2px 3px;border-radius:5px;background:rgba(0,0,0,.55)}
+.now-art .eq b{width:2.5px;background:#fff;border-radius:2px;animation:eq 1s ease-in-out infinite}
+.now-art .eq b:nth-child(2){animation-delay:-.35s}.now-art .eq b:nth-child(3){animation-delay:-.7s}
+@keyframes eq{0%,100%{height:3px}50%{height:9px}}
+.now-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.now-text b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-text small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-text small:first-child{color:var(--fg);font-weight:600;font-size:12px}
+.switch-row.presence{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--fill)}
+@media (prefers-reduced-motion:reduce){.now-art .eq b{animation:none;height:6px}}

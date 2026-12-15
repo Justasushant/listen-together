@@ -69,10 +69,15 @@
   <div id="signedIn" hidden>
    <div class="me-row"><div id="meAvatar"></div><div class="me-text"><b id="meName"></b><small class="muted" id="meEmail"></small></div><button class="link" id="logout">Sign out</button></div>
    <div id="invites"></div>
+   <section id="nowListening" hidden>
+    <div class="head"><h3>Listening now</h3><span class="muted small" id="nowCount"></span></div>
+    <div id="nowList"></div>
+   </section>
    <div class="head"><h3>Friends</h3><span class="muted small" id="friendCount"></span></div>
    <form class="pill-input" id="addFriend"><input id="friendEmail" type="email" placeholder="Add a friend by email" autocomplete="off" required><button class="round" aria-label="Add friend"><svg class="ic"><use href="#i-add-person"/></svg></button></form>
    <div id="requests"></div>
    <div id="friends"></div>
+   <label class="switch-row presence"><span>Show friends what I’m listening to<small class="muted">They see the song and can join your room</small></span><input type="checkbox" id="presence" class="switch"></label>
   </div>
  </section>
  <footer><label class="switch-row"><span>Ad blocker<small class="muted">Blocks ad networks, skips YouTube ads, mutes Spotify &amp; SoundCloud ads</small></span><input type="checkbox" id="ads" class="switch"></label></footer>

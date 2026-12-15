@@ -188,7 +188,7 @@ class Room extends Relay{
  view(){
   const {host,invite,platform,state,status,queue,chat,auto,reaction,id,offset,online}=this
   const peersUp=this.host?[...(this.peers||new Map()).values()].filter(p=>p.state==='connected').length:0
-  return {title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
+  return {key:this.invite,title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
    names:[...this.users.values()].map(u=>u.name)}
  }
  close(error){

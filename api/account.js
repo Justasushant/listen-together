@@ -48,6 +48,18 @@ function cleanPassword(v){
  if(typeof v!=='string'||v.length<8||v.length>200)fail(400,'Password must be at least 8 characters.')
  return v
 }
+// What a signed-in user is listening to right now, shown to their friends (with the room invite
+// so friends can join in one tap). Everything is length-checked; covers only from music CDNs.
+const SITES=['open.spotify.com','music.youtube.com','www.youtube.com','soundcloud.com']
+function cleanNow(n){
+ if(!n||typeof n!=='object')return null
+ const str=(v,max)=>typeof v==='string'?v.replace(/\s+/g,' ').trim().slice(0,max):''
+ const out={room:str(n.room,40),song:str(n.song,120),artist:str(n.artist,100),host:n.host===true}
+ if(SITES.includes(n.platform))out.platform=n.platform
+ if(typeof n.cover==='string'&&n.cover.length<400&&/^https:\/\/([\w-]+\.)*(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|sndcdn\.com|ggpht\.com)\//.test(n.cover))out.cover=n.cover
+ if(typeof n.invite==='string'&&/^[\w-]{43}\.[\w-]{87}$/.test(n.invite))out.invite=n.invite
+ return out.room||out.song?out:null
+}
 const oid=v=>{try{return new ObjectId(String(v))}catch{fail(400,'Unknown person.')}}
 
 // Simple brute-force guard: at most 8 failed sign-ins per email (and 40 per IP) every 15 minutes.
@@ -108,11 +120,11 @@ const actions={
  async me(c,b,req){
   const {user}=await signedIn(c,req)
   const listening=typeof b.listening==='string'?b.listening.slice(0,120):''
-  await c.users.updateOne({_id:user._id},{$set:{seen:new Date(),listening}})
+  await c.users.updateOne({_id:user._id},{$set:{seen:new Date(),listening,now:cleanNow(b.now)}})
   const ids=[...user.friends,...user.requests]
-  const people=new Map((await c.users.find({_id:{$in:ids}},{projection:{name:1,email:1,seen:1,listening:1}}).toArray()).map(u=>[String(u._id),u]))
+  const people=new Map((await c.users.find({_id:{$in:ids}},{projection:{name:1,email:1,seen:1,listening:1,now:1}}).toArray()).map(u=>[String(u._id),u]))
   const now=Date.now()
-  const card=id=>{const u=people.get(String(id));return u&&{id:String(u._id),name:u.name,email:u.email,online:now-u.seen<ONLINE_MS,listening:now-u.seen<ONLINE_MS?u.listening||'':''}}
+  const card=id=>{const u=people.get(String(id));return u&&{id:String(u._id),name:u.name,email:u.email,online:now-u.seen<ONLINE_MS,listening:now-u.seen<ONLINE_MS?u.listening||'':'',now:now-u.seen<ONLINE_MS&&user.friends.some(f=>f.equals(u._id))?u.now||null:null}}
   const invites=await c.invites.find({to:user._id,expiresAt:{$gt:new Date()}}).sort({at:-1}).limit(10).toArray()
   return {
    user:{id:String(user._id),name:user.name,email:user.email},
