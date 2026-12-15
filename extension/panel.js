@@ -103,7 +103,8 @@ function floatReaction(emoji,name){
  d.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)&&d.scrollWidth>d.clientWidth){d.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false})
 })()
 el('toggle').onclick=el('mini-toggle').onclick=()=>send({transport:'toggle'})
-el('next').onclick=()=>send({transport:'next'})
+el('next').onclick=()=>send(host||rules.control?{transport:'next'}:{skip:true})
+el('skipVote').onclick=()=>send({skip:true})
 el('prev').onclick=()=>send({transport:'prev'})
 
 // Turn share links (youtu.be, m.youtube.com, shorts, music/www YouTube) into the room's full track link.
@@ -213,6 +214,7 @@ async function findMusicTab(){
  all.sort((a,b)=>(b.audible-a.audible)||((b.lastAccessed||0)-(a.lastAccessed||0)))
  return all[0]
 }
+let resumeInvite=null
 async function hostWith(t,name){
  if(!await ready(t.id,1500)){
   error('Connecting to '+new URL(t.url).hostname+'…')
@@ -220,7 +222,8 @@ async function hostWith(t,name){
   if(!await ready(t.id))return error('The music tab did not load. Refresh it and try again.')
  }
  error('')
- send({name,start:'host',tab:t.id,platform:new URL(t.url).hostname})
+ const resume=resumeInvite;resumeInvite=null
+ send({name,start:'host',tab:t.id,platform:new URL(t.url).hostname,title:el('roomName').value.trim(),...(resume?{resume}:{})})
 }
 async function start(create){
  const name=el('name').value.trim()
@@ -240,9 +243,10 @@ document.querySelectorAll('[data-site]').forEach(b=>b.onclick=async()=>{
  error('Opening '+b.textContent.trim()+'… start a song there.')
  if(!await ready(t.id))return error('The music tab did not load. Try again.')
  const fresh=await chrome.tabs.get(t.id)
+ if(b.dataset.resume)resumeInvite=b.dataset.resume
  hostWith({id:t.id,url:fresh.url||b.dataset.site},name)
 })
-el('create').onclick=()=>start(true)
+el('create').onclick=()=>{resumeInvite=null;start(true)}
 el('join').onclick=()=>start(false)
 el('leave').onclick=()=>send({leave:true})
 el('chat').onsubmit=e=>{
@@ -330,6 +334,17 @@ function onMessage(m){
  for(const b of [el('toggle'),el('mini-toggle')]){setIcon(b,playing?'i-pause':'i-play');b.setAttribute('aria-label',playing?'Pause':'Play')}
  const canControl=host||(m.rules?.control)
  for(const b of [el('toggle'),el('mini-toggle'),el('prev'),el('next')]){b.disabled=!canControl||!m.online;b.title=canControl?'':'The host controls playback'}
+ // Guests can always vote to skip, with the next button or the pill under the reactions.
+ const skip=m.skip||{votes:[],need:1},voted=skip.votes.includes(m.id),hasSong=!!state?.title
+ if(!canControl){el('next').disabled=!m.online||!hasSong;el('next').title=voted?'Take back your skip vote':'Vote to skip'}
+ el('skipVote').hidden=!hasSong||(host?!skip.votes.length:false)
+ el('skipVote').classList.toggle('mine',voted)
+ el('skipText').textContent=host?skip.votes.length+' of '+skip.need+' voted to skip · Skip now'
+  :(voted?'You voted to skip · ':'Vote to skip · ')+skip.votes.length+' of '+skip.need
+ const title=m.title||'Listen Together'
+ el('roomTitle').textContent=title
+ if(document.activeElement!==el('renameInput'))el('renameInput').value=m.title||''
+ lyricsFor(state)
  el('status').textContent=m.status||''
  rules=m.rules||rules
  el('hostControls').hidden=!host
@@ -361,7 +376,7 @@ function onMessage(m){
   if(prevChat){
    const last=JSON.stringify(prevChat.at(-1))
    let k=m.chat.length;for(let i=m.chat.length-1;i>=0;i--)if(JSON.stringify(m.chat[i])===last){k=i+1;break}
-   const fresh=(prevChat.length?m.chat.slice(k):m.chat).filter(x=>x.name!==mine)
+   const fresh=(prevChat.length?m.chat.slice(k):m.chat).filter(x=>x.name!==mine&&!x.system)
    if(fresh.length&&current!=='chat'){unread+=fresh.length;badge();snack(fresh.at(-1))}
   }
   prevChat=m.chat
@@ -370,6 +385,7 @@ function onMessage(m){
   if(!m.chat.length)box.append(empty('No messages yet. Say hi to the room.'))
   const me=m.members.find(u=>u.id===m.id)?.name
   for(const msg of m.chat){
+   if(msg.system){box.append(Object.assign(document.createElement('div'),{className:'sys',textContent:msg.text}));continue}
    const mine=msg.name===me,line=document.createElement('div');line.className='msg'+(mine?' me':'')
    const col=document.createElement('div'),bub=document.createElement('div');bub.className='bubble';bub.textContent=msg.text
    if(!mine){const w=document.createElement('div');w.className='who';w.textContent=msg.name;col.append(w);line.append(avatar(msg.name))}
@@ -393,6 +409,7 @@ setInterval(()=>{
  el('progress').value=state?pos/state.duration:0
  el('bar').style.width=(state?.duration?pos/state.duration*100:0)+'%'
  el('time').textContent=stamp(pos);el('duration').textContent=stamp(state?.duration||0)
+ lyricsAt(pos)
 },250)
 
 let coverUrl
@@ -590,4 +607,124 @@ function showCanvas(raw,playing){
  const changed=canvasSrc!==src
  canvasSrc=src
  if(changed)motionUi()
+}
+
+// --- Your rooms: rooms you hosted or joined, resumable with the same invite ---
+const siteName=p=>({'open.spotify.com':'Spotify','music.youtube.com':'YouTube Music','www.youtube.com':'YouTube','soundcloud.com':'SoundCloud'})[p]||''
+function ago(t){
+ const m=Math.round((Date.now()-t)/60000)
+ return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'
+}
+async function renderRooms(){
+ const {rooms}=await chrome.storage.local.get('rooms')
+ const list=Array.isArray(rooms)?rooms:[]
+ el('myRooms').hidden=!list.length
+ el('roomList').replaceChildren(...list.map(r=>{
+  const row=document.createElement('div');row.className='room-row'
+  const art=avatar(r.title||'Room');art.classList.add('square')
+  const info=document.createElement('div'),b=document.createElement('b'),sub=document.createElement('small')
+  b.textContent=r.title||'Untitled room'
+  sub.textContent=[r.host?'You host':'Joined',siteName(r.platform),ago(r.at||Date.now())].filter(Boolean).join(' · ')
+  info.append(b,sub)
+  const go=document.createElement('button');go.className='pill-btn';go.textContent=r.host?'Resume':'Rejoin'
+  go.onclick=()=>resumeRoom(r)
+  const x=document.createElement('button');x.className='icon-btn forget';x.textContent='✕';x.setAttribute('aria-label','Forget '+(r.title||'room'));x.title='Forget this room'
+  x.onclick=async()=>{const {rooms=[]}=await chrome.storage.local.get('rooms');chrome.storage.local.set({rooms:rooms.filter(y=>y.invite!==r.invite)})}
+  row.append(art,info,go,x);return row
+ }))
+}
+async function resumeRoom(r){
+ const name=el('name').value.trim()
+ if(!name)return error('Enter your name.')
+ localStorage.user=name
+ if(!r.host)return send({name,start:'guest',invite:r.invite})
+ resumeInvite=r.invite
+ const t=await findMusicTab()
+ if(t){el('pick').hidden=true;return hostWith(t,name)}
+ document.querySelectorAll('[data-site]').forEach(b=>b.dataset.resume=r.invite)
+ el('pick').hidden=false;error('Pick where to play, then the room reopens with the same invite.')
+}
+renderRooms()
+chrome.storage.onChanged.addListener(c=>{if(c.rooms)renderRooms()})
+el('renameForm').onsubmit=e=>{e.preventDefault();send({title:el('renameInput').value});el('renameInput').blur()}
+
+// --- Synced lyrics (LRCLIB, free and open) ---
+let lyricKey=null,lyricLines=[],lyricSynced=false,lyricOn=-1,lyricHold=0
+const lyricCache=new Map()
+function songParts(st){
+ let title=String(st.title||''),artist=String(st.artist||'')
+ // YouTube-style "Artist - Song (Official Video)"
+ const m=platform!=='open.spotify.com'&&title.match(/^(.+?)\s+[-–—]\s+(.+)$/)
+ if(m){artist=m[1];title=m[2]}
+ title=title.replace(/\s*[\(\[][^\)\]]*\b(lyrics?|official|video|audio|visuali[sz]er|hd|4k|mv|music video|full song)\b[^\)\]]*[\)\]]/gi,'')
+  .replace(/\s*[|｜].*$/,'').replace(/\s+(ft\.?|feat\.?|featuring)\s.*$/i,'').replace(/\s+-\s+(remaster(ed)?|live|radio edit).*$/i,'').trim()
+ artist=artist.replace(/\s*-\s*Topic$/i,'').replace(/VEVO$/i,'').split(/,|&|\s+x\s+|\s+feat/i)[0].trim()
+ return {title,artist}
+}
+function parseLrc(text){
+ const out=[]
+ for(const line of String(text).split('\n')){
+  const tags=[...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)]
+  const words=line.replace(/\[[^\]]*\]/g,'').trim()
+  for(const t of tags)out.push({at:+t[1]*60+ +t[2],text:words||'♪'})
+ }
+ return out.sort((a,b)=>a.at-b.at)
+}
+async function fetchLyrics(st){
+ const {title,artist}=songParts(st)
+ if(!title)return null
+ const ask=async q=>{
+  const r=await fetch('https://lrclib.net/api/search?'+new URLSearchParams(q),{credentials:'omit',signal:AbortSignal.timeout(9000)})
+  return r.ok?r.json():[]
+ }
+ let list=artist?await ask({track_name:title,artist_name:artist}):[]
+ if(!list.length)list=await ask({q:[title,artist].filter(Boolean).join(' ')})
+ if(!Array.isArray(list)||!list.length)return null
+ const d=st.duration||0
+ const score=x=>(x.syncedLyrics?0:1000)+(d&&x.duration?Math.abs(x.duration-d):30)
+ const best=list.filter(x=>x.syncedLyrics||x.plainLyrics).sort((a,b)=>score(a)-score(b))[0]
+ if(!best||best.instrumental)return null
+ if(d&&best.duration&&Math.abs(best.duration-d)>8&&!best.plainLyrics)return null
+ return best.syncedLyrics&&(!d||!best.duration||Math.abs(best.duration-d)<=8)
+  ?{synced:true,lines:parseLrc(best.syncedLyrics)}
+  :{synced:false,lines:String(best.plainLyrics||'').split('\n').map(text=>({text:text.trim()}))}
+}
+function lyricsFor(st){
+ const key=st?.title&&!st.ad?st.title+'|'+(st.artist||''):null
+ if(key===lyricKey)return
+ lyricKey=key;lyricLines=[];lyricOn=-1
+ el('lyrics').hidden=true
+ if(!key)return
+ const show=res=>{
+  if(lyricKey!==key)return
+  if(!res||!res.lines.length){el('lyrics').hidden=true;return}
+  lyricSynced=res.synced;lyricLines=res.lines
+  const box=el('lyricLines');box.scrollTop=0
+  box.replaceChildren(...res.lines.map(l=>Object.assign(document.createElement('p'),{textContent:l.text||' ',className:l.text?'':'gap',dir:'auto'})))
+  box.classList.toggle('plain',!res.synced)
+  const h=hue(st.title);el('lyrics').style.setProperty('--ly',`linear-gradient(160deg,hsl(${h} 50% 34%),hsl(${(h+35)%360} 55% 20%))`)
+  el('lyrics').hidden=false
+ }
+ if(lyricCache.has(key))return show(lyricCache.get(key))
+ fetchLyrics(st).then(r=>{lyricCache.set(key,r);show(r)},()=>show(null))
+}
+function lyricsAt(pos){
+ if(!lyricSynced||!lyricLines.length||el('lyrics').hidden)return
+ let i=-1
+ for(let k=0;k<lyricLines.length;k++){if(lyricLines[k].at<=pos+.25)i=k;else break}
+ if(i===lyricOn)return
+ const box=el('lyricLines'),ps=box.children
+ ps[lyricOn]?.classList.remove('on')
+ lyricOn=i
+ for(let k=0;k<ps.length;k++)ps[k].classList.toggle('past',k<i)
+ const p=ps[i];if(!p)return
+ p.classList.add('on')
+ if(Date.now()>lyricHold)box.scrollTo({top:p.offsetTop-box.clientHeight/2+p.offsetHeight/2,behavior:'smooth'})
+}
+el('lyricLines').addEventListener('wheel',()=>lyricHold=Date.now()+4000,{passive:true})
+el('lyricLines').addEventListener('touchmove',()=>lyricHold=Date.now()+4000,{passive:true})
+el('lyricsMore').onclick=()=>{
+ const big=el('lyrics').classList.toggle('big')
+ el('lyricsMore').textContent=big?'Collapse':'Expand'
+ lyricHold=0;lyricOn=-1
 }

@@ -323,3 +323,45 @@ html,body{overflow-x:hidden}
 /* Still-cover mode: hide the video so the cover image shows */
 .canvas{transition:opacity .35s}
 .canvas.off{opacity:0}
+
+/* Your rooms */
+#myRooms{margin:18px 0 4px}
+#myRooms .head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+#roomList{display:flex;flex-direction:column;gap:8px}
+.room-row{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:18px;background:var(--fill)}
+.room-row>div:not(.avatar){flex:1;min-width:0;display:flex;flex-direction:column}
+.room-row b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room-row small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.avatar.square{border-radius:12px;flex:0 0 auto}
+.room-row .forget{width:28px;height:28px;font-size:12px;opacity:.55;flex:0 0 auto}
+.room-row .forget:hover{opacity:1}
+#roomTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw;display:inline-block;vertical-align:middle}
+.room-name{margin:0 0 12px}
+
+/* Vote to skip */
+.skip-pill{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:12px 0 0;padding:11px 14px;border:0;border-radius:16px;background:var(--fill);color:var(--fg);font:600 14px/1.2 inherit;cursor:pointer}
+.skip-pill .ic{width:18px;height:18px}
+.skip-pill.mine{background:var(--fg);color:var(--bg)}
+.skip-pill:active{transform:scale(.98)}
+
+/* Synced lyrics card */
+.lyrics{margin:14px 0 4px;padding:14px 16px 10px;border-radius:22px;background:var(--ly,#3a2a20);color:#fff;overflow:hidden}
+.lyrics .head{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 6px}
+.lyrics h3{margin:0;color:#fff;font-size:15px}
+.lyrics .link{color:rgba(255,255,255,.85)}
+.lyric-lines{height:190px;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 18%,#000 82%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 18%,#000 82%,transparent 100%);padding:60px 0}
+.lyric-lines::-webkit-scrollbar{display:none}
+.lyrics.big .lyric-lines{height:min(62vh,520px)}
+.lyric-lines p{margin:0 0 10px;font-size:21px;line-height:1.22;font-weight:700;color:rgba(255,255,255,.42);transition:color .3s,transform .3s;transform-origin:left center}
+.lyric-lines p.past{color:rgba(255,255,255,.62)}
+.lyric-lines p.on{color:#fff;transform:scale(1.02)}
+.lyric-lines p.gap{min-height:10px}
+.lyric-lines.plain{padding:4px 0;-webkit-mask-image:none;mask-image:none}
+.lyric-lines.plain p{font-size:16px;font-weight:600;color:rgba(255,255,255,.9);margin-bottom:4px}
+.lyrics-src{display:block;margin-top:6px;font-size:11px;color:rgba(255,255,255,.55)}
+
+/* System lines in chat (e.g. skipped by vote) */
+#messages .sys{align-self:center;margin:6px auto;padding:4px 12px;border-radius:999px;background:var(--fill);color:var(--muted);font-size:12px;text-align:center}
+.room-row .pill-btn{height:34px;min-width:0;padding:0 14px;font-size:13.5px}
+.room-row .avatar{width:40px;height:40px;font-size:16px}
+.lyric-lines p[dir]{unicode-bidi:plaintext}

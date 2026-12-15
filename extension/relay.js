@@ -2,12 +2,19 @@
 // Only a digest is used in the public topic name.
 const encode=x=>btoa(String.fromCharCode(...new Uint8Array(x))).replaceAll('/','_').replaceAll('+','-').replaceAll('=','')
 const decode=x=>Uint8Array.from(atob(x.replaceAll('_','/').replaceAll('-','+')),c=>c.charCodeAt(0))
+// Two independent public relays: every message goes through both, so the room stays up when one
+// drops. Copies are recognised by their random IV and handled once.
+const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt']
 const ec={name:'ECDSA',namedCurve:'P-256'},sig={name:'ECDSA',hash:'SHA-256'},sub=crypto.subtle
 class Relay{
  async connect(code){
-  if(this.host){
+  if(this.host&&this.saved?.jwk){
+   // Resuming a saved room: same signing key, so the old invite keeps working.
+   this.private=await sub.importKey('jwk',this.saved.jwk,ec,false,['sign'])
+   this.jwk=this.saved.jwk;code=this.saved.invite
+  }else if(this.host){
    const keys=await sub.generateKey(ec,true,['sign','verify'])
-   this.private=keys.privateKey
+   this.private=keys.privateKey;this.jwk=await sub.exportKey('jwk',keys.privateKey)
    code=encode(crypto.getRandomValues(new Uint8Array(32)))+'.'+encode(await sub.exportKey('raw',keys.publicKey))
   }
   if(!/^[\w-]{43}\.[\w-]{87}$/.test(code))throw Error('Paste the full v0.2 invite.')
@@ -23,30 +30,41 @@ class Relay{
   this.listen(topic)
  }
  listen(topic){
+  this.links=new Map();this.chain=Promise.resolve()
+  for(const url of brokers)this.link(url,topic,1000)
+ }
+ link(url,topic,delay){
   if(room!==this||this.ending)return
-  const client=this.client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{
-   timerVariant:'native',keepalive:15,reconnectPeriod:0,connectTimeout:10000,resubscribe:false,queueQoSZero:false
-  })
-  client.on('error',()=>{this.status='Relay unavailable · retrying';render()})
+  const client=mqtt.connect(url,{timerVariant:'native',keepalive:15,reconnectPeriod:0,connectTimeout:10000,resubscribe:false,queueQoSZero:false})
+  const link={client,ready:false}
+  this.links.set(url,link)
+  client.on('error',()=>{})
   client.once('close',()=>{
-   if(this.client!==client||room!==this||this.ending)return
-   this.online=false;this.status='Reconnecting…';render()
-   this.retry=Math.min(12000,(this.retry||1000)*2)
-   setTimeout(()=>this.listen(topic),this.retry)
+   const was=link.ready;link.ready=false
+   if(this.links.get(url)!==link||room!==this||this.ending)return
+   this.linkState()
+   setTimeout(()=>this.link(url,topic,was?1000:Math.min(15000,delay*2)),was?500:delay)
   })
   client.on('connect',()=>client.subscribe(topic+(this.host?'/actions':'/room'),err=>{
-   if(room!==this||client!==this.client)return
+   if(room!==this||this.links.get(url)!==link)return
    if(err)return client.end(true)
-   this.retry=0
-   this.online=true;this.status=this.host?'Connected':'Finding host…'
-   this.pingAt=0;this.best=Infinity;this.last=Date.now();this.tick();render()
+   link.ready=true;this.linkState()
   }))
-  let chain=Promise.resolve()
   client.on('message',(_,payload,packet)=>{
    if(packet.retain||payload.length>100000)return
-   chain=chain.then(()=>this.open(payload)).catch(()=>{})
+   this.chain=this.chain.then(()=>this.open(payload)).catch(()=>{})
   })
  }
+ linkState(){
+  const was=this.online
+  this.online=[...this.links.values()].some(l=>l.ready)
+  if(this.online&&!was){
+   this.status=this.host?'Connected':'Finding host…'
+   this.pingAt=0;this.best=Infinity;this.last=Date.now();this.tick()
+  }else if(!this.online&&was)this.status='Reconnecting…'
+  render()
+ }
+ endLinks(){for(const l of this.links?.values()||[])l.client.end(true)}
  async publish(data){
   if(!this.online||room!==this)return
   const iv=crypto.getRandomValues(new Uint8Array(12))
@@ -54,8 +72,8 @@ class Relay{
   const encrypted=await sub.encrypt({name:'AES-GCM',iv},this.key,bytes)
   const body=encode(iv)+'.'+encode(encrypted)
   const packet=this.host?body+'.'+encode(await sub.sign(sig,this.private,new TextEncoder().encode(body))):body
-  if(!this.online)return
-  return new Promise(resolve=>this.client.publish(this.out,packet,{qos:data.end?1:0},resolve))
+  const ready=[...this.links.values()].filter(l=>l.ready)
+  return Promise.all(ready.map(l=>new Promise(resolve=>l.client.publish(this.out,packet,{qos:data.end?1:0},resolve))))
  }
  async open(payload){
   const parts=new TextDecoder().decode(payload).split('.')

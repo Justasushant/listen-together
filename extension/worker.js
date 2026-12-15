@@ -66,14 +66,16 @@ chrome.runtime.onConnect.addListener(p=>{
   }
   try{
    if(m.start&&!room){
-    const r=new Room(m)
+    const saved=typeof m.resume==='string'?(await savedRooms()).find(x=>x.invite===m.resume&&x.host&&x.jwk):null
+    if(m.resume&&!saved)throw Error('That room is no longer saved here.')
+    const r=new Room(m,saved)
     room=r;render()
     if(r.host){
      r.store=new QueueStore()
      await r.store.restore(r).catch(()=>{r.store.failed=true})
      if(room!==r)return
     }
-    try{await r.connect(m.invite)}catch(e){if(room===r)r.close(e.message)}
+    try{await r.connect(m.invite);if(room===r&&r.host)r.remember()}catch(e){if(room===r)r.close(e.message)}
    }else if(m.leave&&room)await room.leave()
    else if(room)await room.act(m)
   }catch(e){p.postMessage({error:e.message})}
@@ -118,6 +120,17 @@ async function details(url){
  if(host==='soundcloud.com'&&artist&&title.endsWith(' by '+artist))title=title.slice(0,-(' by '+artist).length)
  return meta({title,artist,thumb:d.thumbnail_url})
 }
+// Rooms you hosted or joined, so you can come back to them (newest first).
+async function savedRooms(){
+ const {rooms}=await chrome.storage.local.get('rooms')
+ return Array.isArray(rooms)?rooms:[]
+}
+async function saveRoom(entry){
+ const list=(await savedRooms()).filter(r=>r.invite!==entry.invite)
+ const old=(await savedRooms()).find(r=>r.invite===entry.invite)
+ await chrome.storage.local.set({rooms:[{...old,...entry,at:Date.now()},...list].slice(0,8)})
+}
+const roomTitle=t=>typeof t==='string'?t.replace(/\s+/g,' ').trim().slice(0,40):''
 // Optional song details sent with a queue request (from search results).
 function meta(m){
  if(!m||typeof m!=='object')return {}
@@ -129,10 +142,13 @@ function meta(m){
  return out
 }
 class Room extends Relay{
- constructor(m){
+ constructor(m,saved){
   super()
   this.host=m.start==='host';this.tab=m.tab;this.platform=m.platform
-  this.name=m.name;this.id=crypto.randomUUID()
+  this.name=m.name;this.id=crypto.randomUUID();this.saved=saved
+  this.title=roomTitle(saved?.title||m.title)||(this.host?this.name+'’s room':'')
+  // Vote to skip: guest ids that want the current song skipped.
+  this.skips=new Set();this.skipFor=null
   this.users=new Map([[this.id,{name:this.name,time:Date.now()}]])
   this.queue=[];this.chat=[];this.auto=true;this.offset=0
   // Host controls: what guests may do. banned holds removed guests for this room.
@@ -140,6 +156,17 @@ class Room extends Relay{
   // Guests listen through the host's shared audio unless they choose their own music app.
   this.ownPlayer=false;this.asks=new Map()
   this.status='Connecting…';this.last=Date.now()
+ }
+ remember(){
+  if(!this.invite)return
+  saveRoom({invite:this.invite,title:this.title,host:this.host,platform:this.platform,...(this.host?{jwk:this.jwk}:{})}).catch(()=>{})
+ }
+ skipNeed(){return Math.floor(Math.max(1,this.users.size-1)/2)+1}
+ skipView(){
+  if(!this.host)return this.skip||null
+  const url=this.state?.url
+  if(!url||this.skipFor!==url)return {votes:[],need:this.skipNeed()}
+  return {votes:[...this.skips].filter(id=>this.users.has(id)),need:this.skipNeed()}
  }
  members(){
   return [...this.users].map(([id,u])=>({id,name:u.name,playing:!!u.playing,host:this.host?id===this.id:u.host}))
@@ -161,12 +188,12 @@ class Room extends Relay{
  view(){
   const {host,invite,platform,state,status,queue,chat,auto,reaction,id,offset,online}=this
   const peersUp=this.host?[...(this.peers||new Map()).values()].filter(p=>p.state==='connected').length:0
-  return {ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
+  return {title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
    names:[...this.users.values()].map(u=>u.name)}
  }
  close(error){
   if(room!==this)return
-  room=null;clearInterval(this.timer);this.client?.end(true);closeAudio()
+  room=null;clearInterval(this.timer);this.endLinks();closeAudio()
   render()
   if(error)for(const p of ports)p.postMessage({error})
  }
@@ -207,6 +234,11 @@ class Room extends Relay{
    for(const k of ['queue','chat','control'])if(typeof action.rules[k]==='boolean')this.rules[k]=action.rules[k]
    return this.snapshot(true)
   }
+  if(typeof action.title==='string'){
+   if(!this.host)throw Error('Only the host can rename the room.')
+   this.title=roomTitle(action.title)||this.name+'’s room';this.remember()
+   return this.snapshot(true)
+  }
   if(typeof action.kick==='string'){
    if(!this.host)throw Error('Only the host can remove people.')
    if(action.kick===this.id)return
@@ -221,8 +253,8 @@ class Room extends Relay{
  }
  snapshot(full=false){
   const {state,platform}=this
-  const packet={state,platform,audio:!!this.sharing,now:Date.now()}
-  if(full)Object.assign(packet,{rules:this.rules,members:this.members(),queue:this.queue,chat:this.chat,auto:this.auto,names:[...this.users.values()].map(u=>u.name),reaction:this.reaction})
+  const packet={state,platform,audio:!!this.sharing,now:Date.now(),skip:this.skipView()}
+  if(full)Object.assign(packet,{title:this.title,rules:this.rules,members:this.members(),queue:this.queue,chat:this.chat,auto:this.auto,names:[...this.users.values()].map(u=>u.name),reaction:this.reaction})
   this.store?.save(this);this.publish(packet);render()
  }
  receive(m,local=false){
@@ -239,6 +271,11 @@ class Room extends Relay{
    if(m.kick){if(m.kick===this.id)this.close('The host removed you from the room.');return}
    if(m.found){const a=this.asks.get(m.found.n);if(m.found.to===this.id&&a){this.asks.delete(m.found.n);m.found.error?a.no(Error(m.found.error)):a.ok(Array.isArray(m.found.items)?m.found.items.slice(0,8):[])};return}
    if(m.rtc){if(m.rtc.to===this.id&&!this.ownPlayer)this.acceptAudio(m.rtc.sdp);return}
+   if(m.skip&&Array.isArray(m.skip.votes)&&Number.isInteger(m.skip.need))this.skip={votes:m.skip.votes.filter(v=>typeof v==='string').slice(0,12),need:m.skip.need}
+   if(typeof m.title==='string'&&roomTitle(m.title)!==this.title||!this.remembered&&m.names){
+    if(typeof m.title==='string')this.title=roomTitle(m.title)
+    this.remembered=true;this.remember()
+   }
    if(m.rules&&typeof m.rules==='object')this.rules={queue:m.rules.queue!==false,chat:m.rules.chat!==false,control:m.rules.control===true}
    if(!sites.includes(m.platform))return
    if(this.platform&&m.platform!==this.platform)this.target=null
@@ -284,6 +321,18 @@ class Room extends Relay{
    if(typeof a.chat==='string'&&a.chat.trim()&&(local||this.rules.chat)){
     this.chat.push({name,text:a.chat.trim().slice(0,300)})
     this.chat=this.chat.slice(-30)
+   }
+   if(a.skip===true&&this.state?.url){
+    if(local)this.transport('next').catch(()=>{})
+    else{
+     if(this.skipFor!==this.state.url){this.skipFor=this.state.url;this.skips=new Set()}
+     this.skips.has(id)?this.skips.delete(id):this.skips.add(id)
+     if([...this.skips].filter(v=>this.users.has(v)).length>=this.skipNeed()){
+      this.skips=new Set();this.status='The room voted to skip'
+      this.chat.push({name:'Listen Together',text:'Skipped by vote',system:true});this.chat=this.chat.slice(-30)
+      this.transport('next').catch(()=>{})
+     }
+    }
    }
    if(Number.isInteger(a.react)&&a.react>=0&&a.react<12)this.reaction={name,index:a.react,at:Date.now()}
    if((local||this.rules.queue)&&this.valid(a.request)&&this.queue.length<30&&!this.queue.some(q=>q.url===a.request))
@@ -407,8 +456,10 @@ class Room extends Relay{
   if(this.online&&!this.ending&&room===this)this.local()
   if(!this.online||this.ending||room!==this)return
   if(!this.host){
-   if(Date.now()-this.last>60000)return this.close('Host unavailable. Check your invite.')
-   if(Date.now()-this.last>6000){this.status='Waiting for host…';render()}
+   // A host who drops out (closed browser, lost Wi-Fi) can resume the same room: keep waiting.
+   if(Date.now()-this.last>15*60000)return this.close('The host hasn’t come back. Rejoin from Your rooms later.')
+   if(Date.now()-this.last>20000){this.status='Host is offline · waiting for them to come back';render()}
+   else if(Date.now()-this.last>6000){this.status='Waiting for host…';render()}
    if(!this.pingAt||Date.now()-this.pingAt>9000){
     this.pingAt=Date.now()
     this.publish({id:this.id,name:this.name,playing:this.playing,ping:this.pingAt})

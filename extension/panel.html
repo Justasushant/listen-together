@@ -42,6 +42,7 @@
  <p class="muted">Start a song in your active tab, then create a room — or join a friend with an invite.</p>
  <div class="card">
   <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Name" autocomplete="off"></label>
+  <label class="field"><span>Room name</span><input id="roomName" maxlength="40" placeholder="Optional · e.g. Late night vibes" autocomplete="off"></label>
   <button class="primary" id="create">Create room</button>
   <div id="pick" class="pick" hidden>
    <p>No music tab is open. Where do you want to listen?</p>
@@ -55,7 +56,11 @@
   <div class="divider"><span>or</span></div>
   <div class="pill-input"><input id="invite" aria-label="Invite" placeholder="Paste invite"><button id="join" class="pill-btn">Join</button></div>
  </div>
- <p class="muted small center">Spotify · YouTube Music · YouTube · SoundCloud<br>Rooms use an encrypted public test relay.</p>
+ <p class="muted small center">Spotify · YouTube Music · YouTube · SoundCloud<br>Rooms are encrypted and run over two public relays.</p>
+ <section id="myRooms" hidden>
+  <div class="head"><h3>Your rooms</h3><span class="muted small">Same invite every time</span></div>
+  <div id="roomList"></div>
+ </section>
  <section id="account">
   <div id="signedOut" class="card account-card">
    <div><b>Sign in for friends</b><small class="muted">See who’s online and invite them to your room in one tap.</small></div>
@@ -102,7 +107,7 @@
    <video id="canvas" class="canvas" muted loop playsinline preload="auto" hidden></video>
    <div class="shade"></div>
    <div class="hero-top">
-    <span class="logo"><img src="logo.png" width="30" height="30" alt=""> Listen Together</span>
+    <span class="logo"><img src="logo.png" width="30" height="30" alt=""> <span id="roomTitle">Listen Together</span></span>
     <div class="top-actions">
      <button id="copy" class="glass-icon" aria-label="Copy invite" title="Copy invite"><svg class="ic"><use href="#i-link"/></svg></button>
      <button id="motionBtn" class="glass-icon" hidden aria-pressed="true" title="Show the still cover" aria-label="Show the still cover"><svg class="ic"><use href="#i-still"/></svg></button>
@@ -143,6 +148,12 @@
      <span class="share-text"><b id="audioTitle">Host is sharing audio</b><small id="audioSub">You’re hearing it here — no music app needed</small></span>
      <button class="mini-pill" id="ownBtn">Use my app</button>
     </div>
+    <button class="skip-pill" id="skipVote" hidden><svg class="ic"><use href="#i-next"/></svg><span id="skipText">Vote to skip</span></button>
+    <section id="lyrics" class="lyrics" hidden>
+     <div class="head"><h3>Lyrics</h3><button class="link" id="lyricsMore">Expand</button></div>
+     <div id="lyricLines" class="lyric-lines"></div>
+     <small class="lyrics-src">Lyrics from LRCLIB</small>
+    </section>
     <div id="live" class="sr" aria-live="polite"></div>
     <div class="head"><h3>Up next</h3><button class="link" data-go="queue">See all ›</button></div>
     <div id="next-up"></div>
@@ -170,6 +181,7 @@
    <div id="members"></div>
    <section id="hostControls" hidden>
     <h3>Host controls</h3>
+    <form class="pill-input room-name" id="renameForm"><input id="renameInput" maxlength="40" placeholder="Room name" aria-label="Room name" autocomplete="off"><button class="pill-btn">Rename</button></form>
     <div class="controls-card">
      <label class="switch-row"><span>Guests can add songs<small class="muted">Requests and votes in the queue</small></span><input type="checkbox" class="switch" data-rule="queue"></label>
      <label class="switch-row"><span>Guests can chat<small class="muted">Turn off to make the chat host-only</small></span><input type="checkbox" class="switch" data-rule="chat"></label>
