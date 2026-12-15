@@ -129,9 +129,9 @@ footer{border-top:1px solid var(--edge);margin-top:20px;padding-top:16px}
 #volume::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(#fff,#fff) 0/var(--v,0%) 100% no-repeat,rgba(255,255,255,.3)}
 #volume::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;margin-top:-8px;box-shadow:0 3px 8px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.08)}
 #volume:disabled{cursor:default;opacity:.5}
-#emotes{position:sticky;top:112px;z-index:2;box-shadow:0 0 0 8px var(--bg);display:flex;justify-content:space-between;gap:2px;background:var(--fill);border-radius:999px;padding:6px;margin:0 0 22px;overflow-x:auto;scrollbar-width:none}
+#emotes{display:flex;min-width:0;justify-content:space-between;gap:2px;background:var(--fill);border-radius:999px;padding:6px;margin:0 0 22px;overflow-x:auto;scrollbar-width:none}
 #emotes::-webkit-scrollbar{display:none}
-.emote{background:none;width:44px;height:44px;flex:0 0 44px;padding:0;display:grid;place-items:center;font-size:25px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.emote{background:none;width:auto;height:auto;aspect-ratio:1;flex:1 1 0;min-width:0;max-width:46px;padding:0;display:grid;place-items:center;font-size:25px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
 .emote .ic{width:34px;height:34px;stroke-width:1.6}
 .emote:hover{background:var(--bg);transform:scale(1.15)}
 .emote.pop{animation:pop .45s cubic-bezier(.3,.7,.4,1.6)}
@@ -294,3 +294,8 @@ footer{border-top:1px solid var(--edge);margin-top:20px;padding-top:16px}
 .controls-card .switch-row+.switch-row{border-top:1px solid var(--edge)}
 #inviteFriends{margin-bottom:20px}
 .person .mini-pill{margin-left:auto}
+
+/* Never let anything push the panel wider than the window */
+html,body{overflow-x:hidden}
+#room,.scroll,.page,.sheet{min-width:0;max-width:100%}
+.emote{font-size:clamp(18px,6vw,25px)}

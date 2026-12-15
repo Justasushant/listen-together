@@ -1,6 +1,6 @@
 {
   "name": "listen-together",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "",
   "scripts": {
     "test": "node test.js && node spotify-test.js"
