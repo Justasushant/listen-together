@@ -18,7 +18,11 @@ function read(){
  const title=(a?.innerText?.trim()||meta?.title||document.title).slice(0,150)
  const artist=spotify?[...document.querySelectorAll('[data-testid="now-playing-bar"] a[href*="/artist/"]')].map(a=>a.innerText.trim()).filter(Boolean).join(', '):''
  const art=spotify?$('[data-testid="now-playing-bar"] img[data-testid="cover-art-image"],[data-testid="now-playing-bar"] img'):null
- const cover=art?.currentSrc||art?.src||meta?.artwork?.at(-1)?.src||(cloud?null:v?.poster)
+ // Prefer the biggest artwork the page offers: Media Session lists several sizes, srcset may hold larger ones.
+ const sizes=[...(meta?.artwork||[])].map(x=>({src:x.src,w:parseInt(x.sizes)||0}))
+ for(const part of (art?.srcset||'').split(',')){const [src,w]=part.trim().split(/\s+/);if(src)sizes.push({src,w:parseInt(w)||0})}
+ sizes.sort((a,b)=>b.w-a.w)
+ const cover=sizes[0]?.src||art?.currentSrc||art?.src||(cloud?null:v?.poster)
  if(spotify)url=spotifyTrack(a,title,duration)
  return {cover,ended:!spotify&&!cloud&&v.ended,url,pos,duration,paused,rate:spotify||cloud?1:v.playbackRate,title,artist:(artist||meta?.artist)?.slice(0,100)}
 }
@@ -91,6 +95,26 @@ chrome.runtime.onMessage.addListener((m,_,reply)=>{
   }
   reply(true);return
  }
+ if(m.transport){reply(transport(m.transport));return}
  if(m.read){reply(read());return}
  if(m.sync){sync(m.sync).then(reply,()=>reply('Waiting for player'));return true}
 })
+
+function transport(kind){
+ const v=$('video'),yt=location.hostname==='www.youtube.com',ytm=location.hostname==='music.youtube.com'
+ if(kind==='pause'){
+  if(!spotify&&!cloud&&v){v.pause();return true}
+  const r=read();if(r.url&&!r.paused)toggle()?.click();return true
+ }
+ if(kind==='toggle'){
+  if(!spotify&&!cloud&&v){v.paused?v.play().catch(()=>{}):v.pause();return true}
+  const t=toggle();if(!t)return false;t.click();return true
+ }
+ const sel=kind==='next'
+  ?(spotify?'[data-testid="control-button-skip-forward"]':cloud?'.skipControl__next':ytm?'.next-button':'.ytp-next-button')
+  :(spotify?'[data-testid="control-button-skip-back"]':cloud?'.skipControl__previous':ytm?'.previous-button':'.ytp-prev-button')
+ const b=$(sel)
+ if(b&&b.offsetParent!==null&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return true}
+ if(kind==='prev'&&v&&(yt||ytm)){v.currentTime=0;return true}
+ return false
+}

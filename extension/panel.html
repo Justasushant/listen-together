@@ -1,29 +1,185 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Listen Together</title><link rel="stylesheet" href="style.css">
-<header><strong><img src="logo.png" width="32" alt=""> Listen Together</strong><button id="theme" aria-label="Switch theme">☼</button></header>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Listen Together</title><link rel="stylesheet" href="style.css">
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7.5 4.8c0-.9 1-1.5 1.8-1l10.4 6.4c.8.5.8 1.6 0 2.1L9.3 18.7c-.8.5-1.8-.1-1.8-1z"/></symbol>
+  <symbol id="i-play-o" viewBox="0 0 24 24"><path d="M7.5 4.8c0-.9 1-1.5 1.8-1l10.4 6.4c.8.5.8 1.6 0 2.1L9.3 18.7c-.8.5-1.8-.1-1.8-1z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect fill="currentColor" stroke="none" x="5.5" y="4" width="4.6" height="16" rx="1.3"/><rect fill="currentColor" stroke="none" x="13.9" y="4" width="4.6" height="16" rx="1.3"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M4.5 6.2c0-.9 1-1.4 1.7-.9l8.6 5.8c.6.4.6 1.4 0 1.8l-8.6 5.8c-.7.5-1.7 0-1.7-.9z"/><rect fill="currentColor" stroke="none" x="16.5" y="5" width="3" height="14" rx="1.2"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M19.5 6.2c0-.9-1-1.4-1.7-.9l-8.6 5.8c-.6.4-.6 1.4 0 1.8l8.6 5.8c.7.5 1.7 0 1.7-.9z"/><rect fill="currentColor" stroke="none" x="4.5" y="5" width="3" height="14" rx="1.2"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M3.5 9.5h3.4L11.5 5.5v13l-4.6-4H3.5z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.8-4.7-7.8-10.3A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.8 2.5C19.8 15.3 12 20 12 20z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c-3.9 0-6.6-2.7-6.6-6.3 0-3.6 2.6-5.6 3.9-8 .5 1.8 1.3 2.9 2.4 3.5.2-2.8 1.5-5.3 3.4-7.2.4 3.1 2.2 4.9 3 7 .5 1.2.5 2.2.5 3.1C18.6 18.4 15.9 21 12 21z"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.2c.7 4.4 3.5 7.2 8.2 8.3-4.7 1.1-7.5 3.9-8.2 8.3-.7-4.4-3.5-7.2-8.2-8.3C8.5 10.4 11.3 7.6 12 3.2z"/></symbol>
+  <symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7.5 10.5v9.2H4.2v-9.2zM7.5 10.5l3.7-6.4c1.3-.4 2.6.6 2.3 2L12.8 9.6h5.4c1.4 0 2.4 1.3 2.1 2.6l-1.5 6c-.3 1-1.1 1.6-2.1 1.6H7.5"/></symbol>
+  <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M8.4 14.2c.9 1.3 2.2 2.1 3.6 2.1s2.7-.8 3.6-2.1"/><circle cx="9.2" cy="10" r=".6" fill="currentColor"/><circle cx="14.8" cy="10" r=".6" fill="currentColor"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.6" cy="6.5" r=".9" fill="currentColor"/><circle cx="4.6" cy="12" r=".9" fill="currentColor"/><circle cx="4.6" cy="17.5" r=".9" fill="currentColor"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 4.3c4.7 0 8.5 3 8.5 6.9s-3.8 6.9-8.5 6.9c-1 0-2-.1-2.9-.4L4.8 19.6l1.3-3.5c-1.6-1.3-2.6-3-2.6-4.9 0-3.9 3.8-6.9 8.5-6.9z"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.3" r="3.4"/><path d="M2.8 19.6c.6-3.4 3.1-5.3 6.2-5.3s5.6 1.9 6.2 5.3"/><path d="M15.2 4.9a3 3 0 1 1 .9 5.8M17.2 13.7c2.2.4 3.7 2 4.1 4.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.2l6.7 3.3 3.3 6.7zM20.5 3.5l-10 10"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19.5V5M6 10.8 12 4.8l6 6"/></symbol>
+  <symbol id="i-add-person" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.6"/><path d="M3 20c.6-3.6 3.2-5.7 6.5-5.7 1.6 0 3 .5 4.1 1.3M18.5 12.5v7M15 16h7"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.5" r="2.4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3.2-3.2a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3.2 3.2a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+ </defs>
+</svg>
+
 <main id="home">
-<div class="record"><div>♪</div></div>
-<h1>Listen together.</h1>
-<p>Rooms use an encrypted public test relay. Start a song in your active tab, then create a room. Or join a friend with an invite.</p>
-<label>Your name<input id="name" maxlength="24" placeholder="Name" autocomplete="off"></label>
-<button class="primary" id="create">Create room</button>
-<div class="divider">or</div>
-<input id="invite" aria-label="Invite" placeholder="Paste invite"><button id="join">Join room</button>
-<p>Spotify · YouTube Music · YouTube · SoundCloud</p>
+ <header class="brand"><span class="logo"><img src="logo.png" width="30" height="30" alt=""> Listen Together</span><button id="theme" class="icon-btn" aria-label="Switch theme">☼</button></header>
+ <div class="home-hero"><svg class="ic"><use href="#i-people"/></svg></div>
+ <h1>Listen together.</h1>
+ <p class="muted">Start a song in your active tab, then create a room — or join a friend with an invite.</p>
+ <div class="card">
+  <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Name" autocomplete="off"></label>
+  <button class="primary" id="create">Create room</button>
+  <div id="pick" class="pick" hidden>
+   <p>No music tab is open. Where do you want to listen?</p>
+   <div class="pick-grid">
+    <button data-site="https://open.spotify.com/"><i style="background:#1ed760"></i>Spotify</button>
+    <button data-site="https://music.youtube.com/"><i style="background:#ff0033"></i>YouTube Music</button>
+    <button data-site="https://www.youtube.com/"><i style="background:#ff0000"></i>YouTube</button>
+    <button data-site="https://soundcloud.com/discover"><i style="background:#ff5500"></i>SoundCloud</button>
+   </div>
+  </div>
+  <div class="divider"><span>or</span></div>
+  <div class="pill-input"><input id="invite" aria-label="Invite" placeholder="Paste invite"><button id="join" class="pill-btn">Join</button></div>
+ </div>
+ <p class="muted small center">Spotify · YouTube Music · YouTube · SoundCloud<br>Rooms use an encrypted public test relay.</p>
+ <section id="account">
+  <div id="signedOut" class="card account-card">
+   <div><b>Sign in for friends</b><small class="muted">See who’s online and invite them to your room in one tap.</small></div>
+   <button class="pill-btn" id="openAuth">Sign in</button>
+  </div>
+  <div id="signedIn" hidden>
+   <div class="me-row"><div id="meAvatar"></div><div class="me-text"><b id="meName"></b><small class="muted" id="meEmail"></small></div><button class="link" id="logout">Sign out</button></div>
+   <div id="invites"></div>
+   <div class="head"><h3>Friends</h3><span class="muted small" id="friendCount"></span></div>
+   <form class="pill-input" id="addFriend"><input id="friendEmail" type="email" placeholder="Add a friend by email" autocomplete="off" required><button class="round" aria-label="Add friend"><svg class="ic"><use href="#i-add-person"/></svg></button></form>
+   <div id="requests"></div>
+   <div id="friends"></div>
+  </div>
+ </section>
+ <footer><label class="switch-row"><span>Ad blocker<small class="muted">Blocks ad networks, skips YouTube ads, mutes Spotify &amp; SoundCloud ads</small></span><input type="checkbox" id="ads" class="switch"></label></footer>
 </main>
+
+<div id="auth" class="sheet-modal" hidden>
+ <div class="modal-card">
+  <div class="head"><h2 id="authTitle">Sign in</h2><button class="icon-btn" id="closeAuth" aria-label="Close">✕</button></div>
+  <div class="seg"><button type="button" data-mode="login" class="on">Sign in</button><button type="button" data-mode="signup">Create account</button></div>
+  <form id="authForm">
+   <label class="field" id="authNameField" hidden><span>Name</span><input id="authName" maxlength="24" autocomplete="nickname"></label>
+   <label class="field"><span>Email</span><input id="authEmail" type="email" autocomplete="email" required></label>
+   <label class="field"><span>Password</span><input id="authPassword" type="password" minlength="8" autocomplete="current-password" required></label>
+   <p class="auth-error" id="authError"></p>
+   <button class="primary" id="authSubmit">Sign in</button>
+  </form>
+ </div>
+</div>
+
 <main hidden id="room">
-<div class="row"><b id="role"></b><button id="copy">Copy invite</button></div>
-<details><summary id="people"></summary><div id="members"></div></details>
-<div class="record small"><div>♪</div><img id="cover" alt="" referrerpolicy="no-referrer" hidden></div>
-<h2 id="song">Waiting for music</h2><div id="artist"></div>
-<progress id="progress" value="0" max="1"></progress>
-<div class="row"><span id="time"></span><span id="duration"></span></div>
-<p id="status"></p><label class="row" for="volume"><b>My volume</b><output id="percent">—</output></label><input type="range" id="volume" min="0" max="100" disabled>
-<div class="row" id="emotes"></div><div id="live" aria-live="polite"></div>
-<div class="row"><h3>Up next</h3><button id="auto">Auto · On</button></div>
-<form class="row" id="form"><input required id="request" placeholder="Paste a track link" aria-label="Track link"><button>Request</button></form>
-<div id="queue"></div>
-<h3>Room chat</h3><div id="messages" aria-live="polite"></div><form class="row" id="chat"><input id="text" placeholder="Message the room" maxlength="300" required><button>Send</button></form><button id="leave">Leave room</button>
+ <div id="miniWrap" hidden>
+  <section id="mini">
+   <div class="art" id="mini-art"></div><div class="shade"></div>
+   <div class="mini-text"><b id="mini-song"></b><span id="mini-artist"></span></div>
+   <button class="ctl" id="mini-toggle" aria-label="Play or pause"><svg class="ic"><use href="#i-pause"/></svg></button>
+  </section>
+ </div>
+ <div class="scroll">
+  <section id="hero">
+   <div class="art" id="art"></div><div class="shade"></div>
+   <div class="hero-top">
+    <span class="logo"><img src="logo.png" width="30" height="30" alt=""> Listen Together</span>
+    <div class="top-actions">
+     <button id="copy" class="glass-icon" aria-label="Copy invite" title="Copy invite"><svg class="ic"><use href="#i-link"/></svg></button>
+     <button id="volBtn" class="glass-icon" aria-label="My volume" title="My volume" aria-expanded="false"><svg class="ic"><use href="#i-speaker"/></svg></button>
+    </div>
+   </div>
+   <div id="volPop" class="vol-pop" hidden>
+    <svg class="ic"><use href="#i-speaker"/></svg>
+    <input type="range" id="volume" min="0" max="100" disabled aria-label="My volume">
+    <output id="percent">—</output>
+   </div>
+   <span class="chip glass" id="people"></span>
+   <div class="hero-text">
+    <h2 id="song">Waiting for music</h2><div id="artist"></div>
+    <div class="track"><div id="bar"></div></div>
+    <progress id="progress" value="0" max="1" hidden></progress>
+    <div class="times"><span id="time">0:00</span><span id="duration">0:00</span></div>
+    <div class="controls">
+     <button class="ctl" id="prev" aria-label="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
+     <button class="ctl big" id="toggle" aria-label="Play or pause"><svg class="ic"><use href="#i-play"/></svg></button>
+     <button class="ctl" id="next" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
+    </div>
+   </div>
+  </section>
+
+
+  <section class="page" data-page="player">
+   <div class="sheet">
+    <div class="grabber"></div>
+    <div id="emotes" role="toolbar" aria-label="Send a reaction"></div>
+    <label class="share-row" id="shareRow" hidden>
+     <span class="share-ic"><svg class="ic"><use href="#i-speaker"/></svg></span>
+     <span class="share-text"><b>Share my audio</b><small id="shareSub">Guests hear your music without opening any app</small></span>
+     <input type="checkbox" id="share" class="switch">
+    </label>
+    <div class="share-row info" id="audioInfo" hidden>
+     <span class="share-ic"><svg class="ic"><use href="#i-speaker"/></svg></span>
+     <span class="share-text"><b>Host is sharing audio</b><small id="audioSub">You’re hearing it here — no music app needed</small></span>
+    </div>
+    <div id="live" class="sr" aria-live="polite"></div>
+    <div class="head"><h3>Up next</h3><button class="link" data-go="queue">See all ›</button></div>
+    <div id="next-up"></div>
+    <p class="status" id="status"></p>
+    <p class="status" id="role"></p>
+   </div>
+  </section>
+
+  <section class="page" data-page="queue" hidden>
+   <div class="head"><h1>Queue</h1><label class="switch-row">Auto<input type="checkbox" id="autoSwitch" class="switch"></label><button id="auto" hidden></button></div>
+   <form class="pill-input" id="form"><input required id="request" placeholder="Search songs or paste a link" aria-label="Search songs or paste a link" autocomplete="off"><button class="round" aria-label="Add to queue"><svg class="ic"><use href="#i-plus"/></svg></button></form>
+   <div id="results" hidden></div>
+   <h3>Up next</h3>
+   <div id="queue"></div>
+  </section>
+
+  <section class="page" data-page="chat" hidden>
+   <div class="head"><h1>Room chat</h1><span class="online"><i></i><span id="online"></span></span></div>
+   <div id="messages" aria-live="polite"></div>
+  </section>
+
+  <section class="page" data-page="people" hidden>
+   <h1>People</h1>
+   <span class="chip" id="people2"></span>
+   <div id="members"></div>
+   <section id="hostControls" hidden>
+    <h3>Host controls</h3>
+    <div class="controls-card">
+     <label class="switch-row"><span>Guests can add songs<small class="muted">Requests and votes in the queue</small></span><input type="checkbox" class="switch" data-rule="queue"></label>
+     <label class="switch-row"><span>Guests can chat<small class="muted">Turn off to make the chat host-only</small></span><input type="checkbox" class="switch" data-rule="chat"></label>
+     <label class="switch-row"><span>Guests can control playback<small class="muted">Play, pause, skip and previous</small></span><input type="checkbox" class="switch" data-rule="control"></label>
+    </div>
+   </section>
+   <section id="inviteFriends" hidden>
+    <h3>Invite friends</h3>
+    <div id="friendInvites"></div>
+   </section>
+   <button class="primary" id="invite2"><svg class="ic"><use href="#i-add-person"/></svg><span>Invite people</span></button>
+   <button id="leave" class="ghost">Leave room</button>
+  </section>
+ </div>
+
+ <form class="pill-input" id="chat" hidden><input id="text" placeholder="Message the room" maxlength="300" required><button class="round" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button></form>
+
+ <nav id="tabs">
+  <button data-tab="player" class="on"><svg class="ic"><use href="#i-play-o"/></svg>Player</button>
+  <button data-tab="queue"><svg class="ic"><use href="#i-list"/></svg>Queue</button>
+  <button data-tab="chat"><span class="tab-ic"><svg class="ic"><use href="#i-chat"/></svg><b id="badge" hidden></b></span>Chat</button>
+  <button data-tab="people"><svg class="ic"><use href="#i-people"/></svg>People</button>
+ </nav>
 </main>
+<div id="floaters" aria-hidden="true"></div>
+<button id="snack" hidden></button>
 <div id="error" role="alert"></div>
-<footer><label class="row">Block third-party ads<input type="checkbox" id="ads"></label></footer>
-<script src="tracks.js"></script><script src="panel.js"></script></html>
+<script src="tracks.js"></script><script src="panel.js"></script></body></html>

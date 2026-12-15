@@ -1,0 +1,4 @@
+/* Hidden only while the ad blocker is on (ads.js sets the attribute). */
+html[data-lt-adblock] :is(ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-display-ad-renderer,ytd-banner-promo-renderer,ytd-statement-banner-renderer,ytd-companion-slot-renderer,ytd-action-companion-ad-renderer,ytd-player-legacy-desktop-watch-ads-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,.ytp-ad-image-overlay,ytmusic-statement-banner-renderer,
+ [data-testid="ad-slot-container"],[data-testid="embedded-ad"],[data-testid="leavebehind-advertisement"],[data-testid="home-ad-card"],
+ .sidebarModule.promoted,.soundBadge.promoted,.sc-promoted){display:none!important}

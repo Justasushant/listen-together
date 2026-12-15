@@ -1,136 +1,553 @@
 const el=id=>document.getElementById(id),error=t=>el('error').textContent=t
-const symbols=['♥','🔥','👏','😂','🎧']
-let host,invite,platform,state,offset,auto,liveTimer,lastReaction,queueKey,chatKey
-function theme(light){
- document.documentElement.classList.toggle('light',light)
- el('theme').textContent=light?'☾':'☼'
- localStorage.light=String(light)
+const symbols=['❤️','🔥','✨','👍','😂','🎉','👏','😮'],emoteNames=['Love','Fire','Sparkle','Like','Laugh','Party','Clap','Wow']
+let rules={queue:true,chat:true,control:false},account=null,lastMe=null,roomInvite=null,roomTitle=''
+let unread=0,prevChat=null,snackTimer,searchTimer,searchSeq=0
+let host,invite,platform,state,offset,auto,liveTimer,lastReaction,queueKey,chatKey,current='player',lastQueue=[],volumeUntil=0
+
+function theme(dark){
+ document.documentElement.classList.toggle('dark',dark)
+ el('theme').textContent=dark?'☾':'☼'
+ localStorage.dark=String(dark)
 }
-theme(localStorage.light==='true')
-el('theme').onclick=()=>theme(localStorage.light!=='true')
+theme(localStorage.dark==='true')
+el('theme').onclick=()=>theme(localStorage.dark!=='true')
+
+const NS='http://www.w3.org/2000/svg'
+function icon(id){
+ const s=document.createElementNS(NS,'svg'),u=document.createElementNS(NS,'use')
+ s.setAttribute('class','ic');u.setAttribute('href','#'+id);s.append(u);return s
+}
+function setIcon(button,id){button.querySelector('use').setAttribute('href','#'+id)}
+const hue=t=>[...String(t)].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7)
+const paint=(node,t)=>{const h=hue(t);node.style.background=`linear-gradient(145deg,hsl(${h} 65% 58%),hsl(${(h+40)%360} 70% 38%))`}
+function avatar(name){const a=document.createElement('div');a.className='avatar';a.textContent=(name||'?').trim()[0]?.toUpperCase()||'?';paint(a,name);return a}
+
+function tab(name){
+ current=name
+ document.querySelectorAll('.page').forEach(p=>p.hidden=p.dataset.page!==name)
+ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===name))
+ setIcon(document.querySelector('[data-tab=player]'),name==='player'?'i-play':'i-play-o')
+ el('hero').hidden=name!=='player';el('chat').hidden=name!=='chat'
+ el('miniWrap').classList.toggle('overlay',name==='player')
+ document.querySelector('.scroll').scrollTop=0
+ collapse()
+ if(name==='chat'){scrollChat();unread=0;badge();el('snack').hidden=true}
+}
+// On the Player tab the cover stays put and the sheet slides over it; once it has covered
+// most of the cover, the compact now-playing bar appears on top like on the other tabs.
+function collapse(){
+ const sc=document.querySelector('.scroll'),wrap=el('miniWrap')
+ if(current!=='player'){wrap.hidden=false;wrap.classList.remove('show');return}
+ const show=sc.scrollTop>el('hero').offsetHeight-150
+ wrap.hidden=false;wrap.classList.toggle('show',show)
+ el('hero').style.setProperty('--fade',Math.min(1,sc.scrollTop/Math.max(1,el('hero').offsetHeight-150)))
+}
+document.querySelector('.scroll').addEventListener('scroll',collapse,{passive:true})
+const scrollChat=()=>{const s=document.querySelector('.scroll');s.scrollTop=s.scrollHeight}
+document.querySelectorAll('[data-tab],[data-go]').forEach(b=>b.onclick=()=>tab(b.dataset.tab||b.dataset.go))
+
 el('name').value=localStorage.user||''
 chrome.declarativeNetRequest.getEnabledRulesets().then(ids=>el('ads').checked=ids.includes('ads'))
-el('ads').onchange=()=>chrome.declarativeNetRequest.updateEnabledRulesets(el('ads').checked?{enableRulesetIds:['ads']}:{disableRulesetIds:['ads']})
-el('copy').onclick=async()=>{
- try{await navigator.clipboard.writeText(invite);el('copy').textContent='Copied';setTimeout(()=>el('copy').textContent='Copy invite',1600)}
+el('ads').onchange=()=>{
+ const on=el('ads').checked
+ chrome.declarativeNetRequest.updateEnabledRulesets(on?{enableRulesetIds:['ads']}:{disableRulesetIds:['ads']})
+ chrome.storage.local.set({adblock:on})
+}
+
+async function copyInvite(){
+ const label=el('invite2').querySelector('span')
+ try{await navigator.clipboard.writeText(invite);label.textContent='Invite copied';setTimeout(()=>label.textContent='Invite people',1600)}
  catch{prompt('Copy invite',invite)}
 }
-function button(parent,title,action){
- const b=document.createElement('button');b.textContent=title;b.onclick=action;parent.append(b)
+el('copy').onclick=el('invite2').onclick=copyInvite
+
+symbols.forEach((s,react)=>{
+ const b=document.createElement('button');b.className='emote';b.setAttribute('aria-label',emoteNames[react]);b.title=emoteNames[react]
+ b.textContent=s;b.onclick=()=>{send({react});b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop')}
+ el('emotes').append(b)
+})
+
+el('volBtn').onclick=e=>{
+ e.stopPropagation()
+ const open=el('volPop').hidden
+ el('volPop').hidden=!open;el('volBtn').setAttribute('aria-expanded',open);el('volBtn').classList.toggle('active',open)
 }
-symbols.forEach((s,react)=>button(el('emotes'),s,()=>send({react})))
+document.addEventListener('click',e=>{
+ if(!el('volPop').hidden&&!el('volPop').contains(e.target)){el('volPop').hidden=true;el('volBtn').classList.remove('active');el('volBtn').setAttribute('aria-expanded','false')}
+})
+// Meet / YouTube style: each reaction floats up from the bottom with the sender's name.
+function floatReaction(emoji,name){
+ const box=el('floaters'),f=document.createElement('div');f.className='floater'
+ const e=document.createElement('span');e.className='fe';e.textContent=emoji
+ const n=document.createElement('span');n.className='fn';n.textContent=name
+ f.append(e,n)
+ f.style.left=(8+Math.random()*58)+'%'
+ f.style.setProperty('--drift',(Math.random()*60-30)+'px')
+ f.style.setProperty('--dur',(2.6+Math.random()*.8)+'s')
+ f.onanimationend=()=>f.remove()
+ box.append(f)
+ while(box.children.length>14)box.firstChild.remove()
+}
+el('toggle').onclick=el('mini-toggle').onclick=()=>send({transport:'toggle'})
+el('next').onclick=()=>send({transport:'next'})
+el('prev').onclick=()=>send({transport:'prev'})
+
+// Turn share links (youtu.be, m.youtube.com, shorts, music/www YouTube) into the room's full track link.
+function normalizeLink(raw){
+ let u;try{u=new URL(raw.trim().replace(/^(?!https?:)/,'https://'))}catch{return raw}
+ const h=u.hostname.replace(/^(www\.|m\.)/,'')
+ let id
+ if(h==='youtu.be')id=u.pathname.split('/')[1]
+ else if(h==='youtube.com'||h==='music.youtube.com')id=u.searchParams.get('v')||(u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{11})/)||[])[2]
+ if(id&&/^[\w-]{11}$/.test(id))return 'https://'+(platform==='music.youtube.com'?'music.youtube.com':'www.youtube.com')+'/watch?v='+id
+ if(h==='soundcloud.com')return 'https://soundcloud.com'+u.pathname
+ return u.href
+}
+function linkHelp(raw){
+ let u;try{u=new URL(raw.trim())}catch{return 'That is not a link. Paste a song link that starts with https://'}
+ const where=(platform||'').replace(/^(www|open)\./,'')
+ if(u.hostname==='spotify.link'||u.hostname==='on.soundcloud.com')return 'Short share links can’t be opened here. Open the song in the browser and copy the link from the address bar.'
+ const fam=x=>/youtu/.test(x)?'yt':x
+ if(fam(u.hostname)!==fam(platform))return 'This room plays on '+where+'. Paste a song link from '+where+'.'
+ if(/\/(album|playlist|artist|show|episode|sets)\//.test(u.pathname)||u.searchParams.get('list')&&!u.searchParams.get('v'))return 'That is an album or playlist link. Open one song, then use Share → Copy song link.'
+ return 'Paste a link to a single song.'
+}
 el('form').onsubmit=e=>{
  e.preventDefault()
- const url=track(el('request').value)
- if(!url||new URL(url).hostname!==platform)return error('Use a full track URL from '+platform)
+ if(!isLink(el('request').value)){
+  const first=el('results').querySelector('.result')
+  if(first)return first.click()
+  return error('Type a song name and pick a result, or paste a song link.')
+ }
+ const url=track(normalizeLink(el('request').value))
+ if(!url||new URL(url).hostname!==platform)return error(linkHelp(el('request').value))
  send({request:url});el('request').value='';error('')
 }
-const port=chrome.runtime.connect({name:'panel'})
-function send(m){error('');port.postMessage(m)}
+el('autoSwitch').onchange=()=>send({auto:el('autoSwitch').checked})
+
+el('share').onchange=()=>send({share:el('share').checked})
+
+function badge(){el('badge').hidden=!unread;el('badge').textContent=unread>9?'9+':unread}
+function snack(msg){
+ const b=el('snack');b.replaceChildren()
+ const t=document.createElement('span');t.className='snack-text'
+ const n=document.createElement('b');n.textContent=msg.name
+ const x=document.createElement('span');x.textContent=msg.text
+ t.append(n,x);b.append(avatar(msg.name),t)
+ b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in')
+ clearTimeout(snackTimer);snackTimer=setTimeout(()=>b.hidden=true,4500)
+}
+el('snack').onclick=()=>tab('chat')
+
+// --- Song search (YouTube / YouTube Music rooms) ---
+const isLink=v=>/^(https?:\/\/|www\.|youtu\.be\/|[\w-]+\.(com|be|link)\/)/i.test(v.trim())
+async function ytSearch(q){
+ const r=await fetch('https://www.youtube.com/results?search_query='+encodeURIComponent(q)+'&sp=EgIQAQ%253D%253D',{credentials:'omit'})
+ const html=await r.text()
+ const raw=html.match(/ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/)?.[1]
+ if(!raw)throw Error('no data')
+ const out=[]
+ ;(function walk(o){
+  if(!o||typeof o!=='object'||out.length>=8)return
+  const v=o.videoRenderer
+  if(v?.videoId&&v.lengthText){
+   out.push({id:v.videoId,title:v.title?.runs?.map(x=>x.text).join('')||'Untitled',artist:v.ownerText?.runs?.[0]?.text||'',length:v.lengthText.simpleText||'',thumb:'https://i.ytimg.com/vi/'+v.videoId+'/mqdefault.jpg'})
+   return
+  }
+  for(const k in o)walk(o[k])
+ })(JSON.parse(raw))
+ return out
+}
+function results(list,note){
+ const box=el('results')
+ box.hidden=!list&&!note
+ box.replaceChildren()
+ if(note){box.append(empty(note));return}
+ for(const r of list||[]){
+  const row=document.createElement('div');row.className='song result'
+  const th=document.createElement('div');th.className='thumb';th.style.backgroundImage=`url("${r.thumb}")`
+  const meta=document.createElement('div');meta.className='meta'
+  const t=document.createElement('b'),sub=document.createElement('span')
+  t.textContent=r.title;sub.textContent=[r.artist,r.length].filter(Boolean).join(' · ')
+  meta.append(t,sub)
+  const add=document.createElement('button');add.className='tiny add';add.setAttribute('aria-label','Add to queue');add.append(icon('i-plus'))
+  row.onclick=()=>{
+   const yt=platform==='music.youtube.com'?'music.youtube.com':'www.youtube.com'
+   send({request:'https://'+yt+'/watch?v='+r.id,meta:{title:r.title,artist:r.artist,thumb:r.thumb,length:r.length}})
+   el('request').value='';results(null)
+  }
+  row.append(th,meta,add);box.append(row)
+ }
+}
+el('request').addEventListener('input',()=>{
+ const q=el('request').value.trim()
+ clearTimeout(searchTimer)
+ if(!q||isLink(q))return results(null)
+ if(!/youtube\.com$/.test(platform||''))return results(null,'Search works in YouTube and YouTube Music rooms. In this room, paste a song link.')
+ results(null,'Searching…')
+ const seq=++searchSeq
+ searchTimer=setTimeout(async()=>{
+  try{const list=await ytSearch(q);if(seq===searchSeq)list.length?results(list):results(null,'No songs found.')}
+  catch{if(seq===searchSeq)results(null,'Search is unavailable right now. Paste a song link instead.')}
+ },350)
+})
+
+let port
+function connect(){
+ port=chrome.runtime.connect({name:'panel'})
+ port.onMessage.addListener(onMessage)
+ port.onDisconnect.addListener(()=>{port=null;setTimeout(connect,300)})
+}
+function send(m){
+ error('')
+ try{if(!port)connect();port.postMessage(m)}
+ catch{port=null;connect();try{port.postMessage(m)}catch{error('Lost connection. Close and reopen the panel.')}}
+}
+// Wait until the music site's content script answers (a freshly opened or reloaded tab needs a moment).
+async function ready(id,ms=25000){
+ const end=Date.now()+ms
+ while(Date.now()<end){
+  try{await chrome.tabs.sendMessage(id,{read:true});return true}catch{}
+  await new Promise(r=>setTimeout(r,700))
+ }
+ return false
+}
+// Use the active tab if it is a music site, otherwise any open music tab (playing ones first).
+async function findMusicTab(){
+ const [active]=await chrome.tabs.query({active:true,currentWindow:true})
+ const ok=t=>{try{return sites.includes(new URL(t.url).hostname)}catch{return false}}
+ if(active&&ok(active))return active
+ const all=(await chrome.tabs.query({url:sites.map(h=>'https://'+h+'/*')})).filter(ok)
+ all.sort((a,b)=>(b.audible-a.audible)||((b.lastAccessed||0)-(a.lastAccessed||0)))
+ return all[0]
+}
+async function hostWith(t,name){
+ if(!await ready(t.id,1500)){
+  error('Connecting to '+new URL(t.url).hostname+'…')
+  await chrome.tabs.reload(t.id)
+  if(!await ready(t.id))return error('The music tab did not load. Refresh it and try again.')
+ }
+ error('')
+ send({name,start:'host',tab:t.id,platform:new URL(t.url).hostname})
+}
 async function start(create){
  const name=el('name').value.trim()
  if(!name)return error('Enter your name.')
  localStorage.user=name
  if(!create)return send({name,start:'guest',invite:el('invite').value.trim()})
- const [t]=await chrome.tabs.query({active:true,currentWindow:true})
- if(!t?.url||!sites.includes(new URL(t.url).hostname))return error('Open a supported music tab first.')
- try{await chrome.tabs.sendMessage(t.id,{read:true})}catch{return error('Refresh the player tab and try again.')}
- send({name,start:'host',tab:t.id,platform:new URL(t.url).hostname})
+ const t=await findMusicTab()
+ if(t){el('pick').hidden=true;return hostWith(t,name)}
+ el('pick').hidden=false
 }
+document.querySelectorAll('[data-site]').forEach(b=>b.onclick=async()=>{
+ const name=el('name').value.trim()
+ if(!name)return error('Enter your name.')
+ localStorage.user=name
+ el('pick').hidden=true
+ const t=await chrome.tabs.create({url:b.dataset.site,active:true})
+ error('Opening '+b.textContent.trim()+'… start a song there.')
+ if(!await ready(t.id))return error('The music tab did not load. Try again.')
+ const fresh=await chrome.tabs.get(t.id)
+ hostWith({id:t.id,url:fresh.url||b.dataset.site},name)
+})
 el('create').onclick=()=>start(true)
 el('join').onclick=()=>start(false)
 el('leave').onclick=()=>send({leave:true})
-el('auto').onclick=()=>send({auto:!auto})
 el('chat').onsubmit=e=>{
  e.preventDefault()
  send({chat:el('text').value});el('text').value=''
 }
-function queue(list,id){
- const box=el('queue');box.replaceChildren()
- if(!list.length)box.textContent='Request a track to start the queue.'
- for(const q of list){
-  const row=document.createElement('div');row.className='row'
-  const label=document.createElement('span')
-  label.textContent=q.name+' · '+q.url.split('/').pop()
-  label.title=q.url;row.append(label)
-  const item=q.id
-  button(row,(q.votes.includes(id)?'✓ ':'↑ ')+q.votes.length,()=>send({item,vote:true}))
-  if(host){
-   button(row,'Play',()=>send({item,play:true}))
-   button(row,'×',()=>send({item,remove:true}))
-  }
-  box.append(row)
- }
+
+function trackName(url){
+ try{
+  const u=new URL(url),v=u.searchParams.get('v')
+  if(v)return 'Video '+v
+  const last=u.pathname.split('/').filter(Boolean).pop()||'Track'
+  return decodeURIComponent(last).replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
+ }catch{return 'Track'}
 }
-port.onMessage.addListener(m=>{
+function songRow(q,id,full){
+ const row=document.createElement('div');row.className='song'
+ const th=document.createElement('div');th.className='thumb'
+ if(q.thumb&&/^https:\/\/i\d?\.ytimg\.com\//.test(q.thumb))th.style.backgroundImage=`url("${q.thumb}")`
+ else{th.append(icon('i-note'));paint(th,q.url)}
+ const meta=document.createElement('div');meta.className='meta'
+ const t=document.createElement('b'),sub=document.createElement('span')
+ t.textContent=q.title||trackName(q.url);sub.textContent=[q.artist,'Requested by '+q.name].filter(Boolean).join(' · ')
+ meta.append(t,sub);meta.title=q.url;row.append(th,meta)
+ const acts=document.createElement('div');acts.className='acts'
+ const item=q.id
+ const v=document.createElement('button');v.className='vote'+(q.votes.includes(id)?' mine':'');v.setAttribute('aria-label','Upvote')
+ const n=document.createElement('span');n.textContent=q.votes.length
+ v.append(icon('i-up'),n);v.onclick=()=>send({item,vote:true});acts.append(v)
+ if(full&&host){
+  const p=document.createElement('button');p.className='tiny';p.setAttribute('aria-label','Play now');p.append(icon('i-play'));p.onclick=()=>send({item,play:true})
+  const x=document.createElement('button');x.className='tiny';x.setAttribute('aria-label','Remove');x.append(icon('i-plus'));x.classList.add('remove');x.onclick=()=>send({item,remove:true})
+  acts.append(p,x)
+ }
+ row.append(acts);return row
+}
+function empty(text){const d=document.createElement('div');d.className='empty';d.textContent=text;return d}
+function queue(list,id){
+ lastQueue=list
+ el('queue').replaceChildren(...(list.length?list.map(q=>songRow(q,id,true)):[empty('Paste a song link to start the queue.')]))
+ el('next-up').replaceChildren(list.length?songRow(list[0],id,false):empty('Nothing queued yet.'))
+}
+
+function onMessage(m){
  if(m.error)return error(m.error)
  el('home').hidden=!m.closed;el('room').hidden=!!m.closed
- if(m.closed){state=null;queueKey=chatKey=null;el('live').textContent='';return}
+ if(m.closed){tab('player');unread=0;badge();prevChat=null;state=null;queueKey=chatKey=null;el('live').textContent='';return}
  ;({host,invite,platform,state,offset,auto}=m)
- el('copy').hidden=!host;el('copy').disabled=!m.online
- el('role').textContent=host?['Hosting',m.storage].filter(Boolean).join(' · '):'Listening'
+ roomInvite=invite;roomTitle=state?.title||''
+ el('copy').hidden=el('invite2').hidden=!host;el('copy').disabled=el('invite2').disabled=!m.online
+ el('role').textContent=host?['Hosting',m.storage].filter(Boolean).join(' · '):'Listening · the host controls playback'
  el('leave').textContent=host?'End room':'Leave room'
  const members=m.members
- el('people').textContent=members.length+' joined · '+members.filter(u=>u.playing).length+' listening'
+ el('online').textContent=members.length+' online'
+ el('people').textContent=el('people2').textContent=members.length+' joined · '+members.filter(u=>u.playing).length+' listening'
  el('members').replaceChildren(...members.map(u=>{
-  const row=document.createElement('div');row.className='row'
-  const label=document.createElement('b')
-  label.textContent=u.name+(u.id===m.id?' (you)':'')+(u.host?' · Host':'')
-  row.append(label,u.playing?'Listening':'Idle');return row
+  const row=document.createElement('div');row.className='person'
+  const info=document.createElement('div'),label=document.createElement('b'),sub=document.createElement('span')
+  label.textContent=u.name+(u.id===m.id?' (You)':'')
+  sub.textContent=[u.host&&'Host',u.playing?'Listening':'Paused'].filter(Boolean).join(' • ')
+  info.append(label,sub);row.append(avatar(u.name),info)
+  if(host&&u.id!==m.id){
+   const x=document.createElement('button');x.className='mini-pill';x.textContent='Remove'
+   x.onclick=()=>{if(confirm('Remove '+u.name+' from the room?'))send({kick:u.id})}
+   info.style.flex='1';row.append(x)
+  }
+  return row
  }))
  if(Date.now()>volumeUntil){
   el('volume').disabled=!Number.isFinite(m.volume)
-  el('volume').value=m.volume??0
+  el('volume').value=m.volume??0;el('volume').style.setProperty('--v',(m.volume??0)+'%')
   el('percent').textContent=el('volume').disabled?'Use player':m.volume+'%'
  }
  showCover(state?.cover)
- el('song').textContent=state?.title||'Waiting for music'
- el('artist').textContent=state?.artist||platform||''
- el('status').textContent=m.status
- el('auto').textContent='Auto · '+(auto?'On':'Off')
- el('auto').disabled=!host
+ requestAnimationFrame(collapse)
+ el('song').textContent=el('mini-song').textContent=state?.title||'Waiting for music'
+ el('artist').textContent=el('mini-artist').textContent=state?.artist||(platform||'').replace(/^(www|open)\./,'')
+ const playing=!!state&&!state.paused
+ for(const b of [el('toggle'),el('mini-toggle')]){setIcon(b,playing?'i-pause':'i-play');b.setAttribute('aria-label',playing?'Pause':'Play')}
+ const canControl=host||(m.rules?.control)
+ for(const b of [el('toggle'),el('mini-toggle'),el('prev'),el('next')]){b.disabled=!canControl||!m.online;b.title=canControl?'':'The host controls playback'}
+ el('status').textContent=m.status||''
+ rules=m.rules||rules
+ el('hostControls').hidden=!host
+ document.querySelectorAll('[data-rule]').forEach(i=>i.checked=!!rules[i.dataset.rule])
+ const canChat=host||rules.chat,canQueue=host||rules.queue
+ el('text').disabled=el('chat').querySelector('button').disabled=!canChat
+ el('text').placeholder=canChat?'Message the room':'The host turned chat off'
+ el('request').disabled=el('form').querySelector('button').disabled=!canQueue
+ el('request').placeholder=canQueue?'Search songs or paste a link':'The host turned requests off'
+ el('inviteFriends').hidden=!host||!account
+ if(host&&account)renderFriendInvites()
+ el('shareRow').hidden=!host
+ el('share').checked=!!m.sharing
+ el('shareSub').textContent=m.sharing?'Streaming to '+m.peersUp+' of '+Math.max(0,members.length-1)+' listener'+(members.length===2?'':'s'):'Guests hear your music without opening any app'
+ el('audioInfo').hidden=host||!m.audio
+ el('audioSub').textContent=m.listening?'You’re hearing it here — no music app needed':'Connecting to the host’s audio…'
+ el('autoSwitch').disabled=!host;el('autoSwitch').checked=!!auto
  if(queueKey!==JSON.stringify(m.queue)){queueKey=JSON.stringify(m.queue);queue(m.queue,m.id)}
  if(chatKey!==JSON.stringify(m.chat)){
   chatKey=JSON.stringify(m.chat)
+  const mine=m.members.find(u=>u.id===m.id)?.name
+  if(prevChat){
+   const last=JSON.stringify(prevChat.at(-1))
+   let k=m.chat.length;for(let i=m.chat.length-1;i>=0;i--)if(JSON.stringify(m.chat[i])===last){k=i+1;break}
+   const fresh=(prevChat.length?m.chat.slice(k):m.chat).filter(x=>x.name!==mine)
+   if(fresh.length&&current!=='chat'){unread+=fresh.length;badge();snack(fresh.at(-1))}
+  }
+  prevChat=m.chat
   const box=el('messages')
   box.replaceChildren()
+  if(!m.chat.length)box.append(empty('No messages yet. Say hi to the room.'))
+  const me=m.members.find(u=>u.id===m.id)?.name
   for(const msg of m.chat){
-   const line=document.createElement('div'),b=document.createElement('b')
-   b.textContent=msg.name+'  ';line.append(b,msg.text);box.append(line)
+   const mine=msg.name===me,line=document.createElement('div');line.className='msg'+(mine?' me':'')
+   const col=document.createElement('div'),bub=document.createElement('div');bub.className='bubble';bub.textContent=msg.text
+   if(!mine){const w=document.createElement('div');w.className='who';w.textContent=msg.name;col.append(w);line.append(avatar(msg.name))}
+   col.append(bub);line.append(col);box.append(line)
   }
-  box.scrollTop=box.scrollHeight
+  if(current==='chat')scrollChat()
  }
  if(m.reaction&&m.reaction.at!==lastReaction&&Date.now()+offset-m.reaction.at<4000){
   lastReaction=m.reaction.at
-  el('live').textContent=m.reaction.name+' '+symbols[m.reaction.index]
-  clearTimeout(liveTimer);liveTimer=setTimeout(()=>el('live').textContent='',3000)
+  const emoji=symbols[m.reaction.index]
+  if(emoji){
+   el('live').textContent=m.reaction.name+' reacted '+emoteNames[m.reaction.index]
+   floatReaction(emoji,m.reaction.name)
+  }
  }
-})
+}
+
 const stamp=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
 setInterval(()=>{
  const pos=state?Math.min(state.duration,state.pos+(state.paused?0:Math.max(0,Date.now()+offset-state.at)/1000*state.rate)):0
  el('progress').value=state?pos/state.duration:0
+ el('bar').style.width=(state?.duration?pos/state.duration*100:0)+'%'
  el('time').textContent=stamp(pos);el('duration').textContent=stamp(state?.duration||0)
 },250)
+
+let coverUrl
+// Players often expose a small thumbnail; ask the same CDN for its large version.
+function largeCover(url){
+ return url
+  .replace(/(\/image\/ab67616d)(00004851|00001e02|00004a52)/,'$10000b273')
+  .replace(/(i\.ytimg\.com\/vi\/[^/]+\/)(default|mqdefault|hqdefault|sddefault)(\.jpg)/,'$1hqdefault$3')
+  .replace(/=w\d+-h\d+([^/]*)$/,'=w1000-h1000$1')
+  .replace(/=s\d+([^/]*)$/,'=s1000$1')
+  .replace(/-(t\d+x\d+|large|small|badge|t67x67|crop)\.(jpg|png)$/,'-t500x500.$2')
+}
 function showCover(raw){
- const img=el('cover')
  let src=''
  try{
   const u=new URL(raw)
   if(u.protocol==='https:'&&/(^|\.)(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|sndcdn\.com|ggpht\.com)$/.test(u.hostname))src=u.href
  }catch{}
- if(img.dataset.url===src)return
- img.dataset.url=src;img.hidden=true
- img.onload=()=>img.hidden=false
- img.onerror=()=>img.hidden=true
- if(src)img.src=src
- else img.removeAttribute('src')
+ if(coverUrl===src)return
+ coverUrl=src
+ const set=v=>{el('art').style.backgroundImage=el('mini-art').style.backgroundImage=v;el('room').classList.toggle('has-art',!!v)}
+ if(!src)return set('')
+ const load=(url,fallback)=>{
+  const img=new Image();img.referrerPolicy='no-referrer'
+  img.onload=()=>{if(coverUrl===src)set(`url("${url.replace(/["\\]/g,'')}")`)}
+  img.onerror=()=>{if(coverUrl!==src)return;fallback?load(fallback):set('')}
+  img.src=url
+ }
+ const big=largeCover(src)
+ load(big,big!==src&&src)
 }
 
-let volumeUntil=0
 el('volume').oninput=e=>{
  volumeUntil=Date.now()+1400
  const volume=Number(e.target.value)
- el('percent').textContent=volume+'%'
+ el('percent').textContent=volume+'%';e.target.style.setProperty('--v',volume+'%')
  send({volume})
 }
+tab('player')
+connect()
+
+// ---------- Host controls ----------
+document.querySelectorAll('[data-rule]').forEach(i=>i.onchange=()=>send({rules:{[i.dataset.rule]:i.checked}}))
+
+// ---------- Accounts & friends (Atlas via the Vercel API) ----------
+const API='https://listen-together-livid.vercel.app/api/account'
+async function api(action,data={}){
+ const {session}=await chrome.storage.local.get('session')
+ const r=await fetch(API,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session}:{})},body:JSON.stringify({action,...data}),signal:AbortSignal.timeout(12000)})
+ const body=await r.json().catch(()=>({}))
+ if(r.status===401&&action!=='login'){await chrome.storage.local.remove('session');account=null;renderAccount()}
+ if(!r.ok)throw Error(body.error||'Something went wrong. Try again.')
+ return body
+}
+let authMode='login'
+function setMode(mode){
+ authMode=mode
+ document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode))
+ el('authNameField').hidden=mode!=='signup'
+ el('authTitle').textContent=el('authSubmit').textContent=mode==='signup'?'Create account':'Sign in'
+ el('authPassword').autocomplete=mode==='signup'?'new-password':'current-password'
+ el('authError').textContent=''
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
+el('openAuth').onclick=()=>{setMode('login');el('authName').value=el('name').value;el('auth').hidden=false;el('authEmail').focus()}
+el('closeAuth').onclick=()=>el('auth').hidden=true
+el('auth').onclick=e=>{if(e.target===el('auth'))el('auth').hidden=true}
+el('authForm').onsubmit=async e=>{
+ e.preventDefault()
+ const b=el('authSubmit');b.disabled=true;el('authError').textContent=''
+ try{
+  const data={email:el('authEmail').value,password:el('authPassword').value}
+  if(authMode==='signup')data.name=el('authName').value
+  const r=await api(authMode,data)
+  await chrome.storage.local.set({session:r.token})
+  account=r.user;el('authPassword').value='';el('auth').hidden=true
+  if(!el('name').value.trim())el('name').value=account.name
+  refreshMe()
+ }catch(err){el('authError').textContent=err.message}
+ finally{b.disabled=false}
+}
+el('logout').onclick=async()=>{
+ try{await api('logout')}catch{}
+ await chrome.storage.local.remove('session');account=null;lastMe=null;renderAccount()
+}
+el('addFriend').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+  const r=await api('add',{email:el('friendEmail').value})
+  el('friendEmail').value=''
+  error(r.status==='friends'?'You’re now friends.':'Friend request sent.')
+  setTimeout(()=>error(''),2500);refreshMe()
+ }catch(err){error(err.message)}
+}
+function personRow(p,extra){
+ const row=document.createElement('div');row.className='friend'
+ const a=avatar(p.name);if(p.online)a.classList.add('online')
+ const info=document.createElement('div');info.className='friend-text'
+ const n=document.createElement('b');n.textContent=p.name
+ const sub=document.createElement('small');sub.className='muted'
+ sub.textContent=extra??(p.online?(p.listening?'Listening to '+p.listening:'Online'):'Offline')
+ info.append(n,sub);row.append(a,info);return row
+}
+function pill(text,cls,fn){const b=document.createElement('button');b.className='mini-pill '+(cls||'');b.textContent=text;b.onclick=fn;return b}
+function renderAccount(){
+ el('signedOut').hidden=!!account;el('signedIn').hidden=!account
+ if(!account)return
+ el('meName').textContent=account.name;el('meEmail').textContent=account.email
+ el('meAvatar').replaceChildren(avatar(account.name))
+ const me=lastMe||{friends:[],requests:[],invites:[]}
+ el('invites').replaceChildren(...me.invites.map(i=>{
+  const row=document.createElement('div');row.className='invite-card'
+  const t=document.createElement('div');t.className='friend-text'
+  const b=document.createElement('b');b.textContent=i.from+' invited you'
+  const s=document.createElement('small');s.textContent=i.title?'Listening to '+i.title:'Join their room'
+  t.append(b,s)
+  row.append(t,pill('Join','solid',async()=>{
+   el('invite').value=i.invite;api('dismiss',{id:i.id}).catch(()=>{})
+   if(!el('name').value.trim())el('name').value=account.name
+   start(false)
+  }),pill('✕','',async()=>{await api('dismiss',{id:i.id}).catch(()=>{});refreshMe()}))
+  return row
+ }))
+ el('requests').replaceChildren(...me.requests.map(p=>{
+  const row=personRow(p,'Wants to be friends · '+p.email)
+  row.append(pill('Accept','solid',async()=>{await api('respond',{id:p.id,accept:true}).catch(e=>error(e.message));refreshMe()}),
+   pill('Decline','',async()=>{await api('respond',{id:p.id,accept:false}).catch(e=>error(e.message));refreshMe()}))
+  return row
+ }))
+ el('friendCount').textContent=me.friends.length?me.friends.filter(f=>f.online).length+' online':''
+ el('friends').replaceChildren(...(me.friends.length?me.friends.map(p=>{
+  const row=personRow(p)
+  row.append(pill('Remove','',async()=>{if(!confirm('Remove '+p.name+' from friends?'))return;await api('remove',{id:p.id}).catch(e=>error(e.message));refreshMe()}))
+  return row
+ }):[empty('No friends yet. Add someone by the email they signed up with.')]))
+}
+const invited=new Map()
+function renderFriendInvites(){
+ const friends=lastMe?.friends||[]
+ const key=JSON.stringify([friends,roomInvite,[...invited]])
+ if(el('friendInvites').dataset.key===key)return
+ el('friendInvites').dataset.key=key
+ el('friendInvites').replaceChildren(...(friends.length?friends.map(p=>{
+  const row=personRow(p)
+  const sent=invited.get(p.id)===roomInvite
+  row.append(pill(sent?'Invited':'Invite',sent?'':'solid',async e=>{
+   const b=e.currentTarget;b.disabled=true
+   try{await api('invite',{id:p.id,invite:roomInvite,title:roomTitle,platform});invited.set(p.id,roomInvite);b.textContent='Invited';b.className='mini-pill'}
+   catch(err){error(err.message);b.disabled=false}
+  }))
+  return row
+ }):[empty('Add friends on the home screen to invite them here.')]))
+}
+async function refreshMe(){
+ const {session}=await chrome.storage.local.get('session')
+ if(!session){account=null;renderAccount();return}
+ try{
+  lastMe=await api('me',{listening:roomTitle})
+  account=lastMe.user;renderAccount()
+  if(!el('room').hidden&&host)renderFriendInvites()
+ }catch{renderAccount()}
+}
+refreshMe();setInterval(refreshMe,20000)

@@ -1,0 +1,83 @@
+// Offscreen document: the host captures its music tab and sends it to each guest over WebRTC;
+// a guest receives that stream and plays it. Signalling travels through the encrypted room relay.
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}
+const peers=new Map()
+let stream,player,gain=1
+
+chrome.runtime.onMessage.addListener((m,_,reply)=>{
+ if(m.to!=='audio')return
+ handle(m).then(reply,e=>reply({error:e.message||String(e)}))
+ return true
+})
+
+function play(s,volume){
+ if(!player){player=new Audio();player.autoplay=true}
+ player.srcObject=s;player.volume=volume
+ player.play().catch(()=>{})
+}
+function watch(pc,peer){
+ pc.onconnectionstatechange=()=>{
+  chrome.runtime.sendMessage({from:'audio',peer,state:pc.connectionState}).catch(()=>{})
+  if(['failed','closed'].includes(pc.connectionState))peers.get(peer)===pc&&peers.delete(peer)
+ }
+}
+// Send the SDP only once ICE candidates are gathered (no trickle over the relay).
+function gathered(pc){
+ if(pc.iceGatheringState==='complete')return
+ return new Promise(r=>{
+  const t=setTimeout(r,3000)
+  pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}})
+ })
+}
+// Ask for stereo, high-bitrate Opus: music, not voice.
+function music(sdp){
+ const pt=sdp.match(/a=rtpmap:(\d+) opus\/48000/i)?.[1]
+ if(!pt)return sdp
+ const re=new RegExp('a=fmtp:'+pt+' ([^\\r\\n]*)')
+ const extra='stereo=1;sprop-stereo=1;maxaveragebitrate=256000;useinbandfec=1;usedtx=0'
+ return re.test(sdp)?sdp.replace(re,(_,p)=>'a=fmtp:'+pt+' '+p.split(';').filter(x=>!/^(stereo|sprop-stereo|maxaveragebitrate|usedtx|useinbandfec)=/.test(x)).concat(extra).join(';'))
+  :sdp.replace(new RegExp('(a=rtpmap:'+pt+' [^\\r\\n]*\\r\\n)'),'$1a=fmtp:'+pt+' '+extra+'\r\n')
+}
+
+async function handle(m){
+ switch(m.type){
+  case 'capture':{
+   stop()
+   stream=await navigator.mediaDevices.getUserMedia({audio:{mandatory:{chromeMediaSource:'tab',chromeMediaSourceId:m.streamId}},video:false})
+   play(stream,1) // capturing silences the tab, so keep playing it for the host
+   return {ok:true}
+  }
+  case 'offer':{
+   if(!stream)throw Error('Not sharing')
+   peers.get(m.peer)?.close()
+   const pc=new RTCPeerConnection(ICE);peers.set(m.peer,pc);watch(pc,m.peer)
+   for(const t of stream.getAudioTracks())pc.addTrack(t,stream)
+   await pc.setLocalDescription(await pc.createOffer())
+   await gathered(pc)
+   return {sdp:music(pc.localDescription.sdp)}
+  }
+  case 'answer':{
+   const pc=peers.get(m.peer)
+   if(pc&&pc.signalingState==='have-local-offer')await pc.setRemoteDescription({type:'answer',sdp:music(m.sdp)})
+   return {ok:true}
+  }
+  case 'accept':{
+   peers.get('host')?.close()
+   gain=m.volume??gain
+   const pc=new RTCPeerConnection(ICE);peers.set('host',pc);watch(pc,'host')
+   pc.ontrack=e=>play(e.streams[0]||new MediaStream([e.track]),gain)
+   await pc.setRemoteDescription({type:'offer',sdp:m.sdp})
+   await pc.setLocalDescription(await pc.createAnswer())
+   await gathered(pc)
+   return {sdp:music(pc.localDescription.sdp)}
+  }
+  case 'close':peers.get(m.peer)?.close();peers.delete(m.peer);return {ok:true}
+  case 'volume':gain=m.volume;if(player)player.volume=gain;return {ok:true}
+ }
+ return {ok:true}
+}
+function stop(){
+ for(const pc of peers.values())pc.close()
+ peers.clear()
+ stream?.getTracks().forEach(t=>t.stop());stream=null
+}
