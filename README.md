@@ -1,45 +1,168 @@
-# Listen Together 0.2.4 • Chrome desktop beta
+# Listen Together
 
-## Install on both computers
+**Listen to music with friends, in sync — right from Chrome's side panel.**
 
-1. Extract Listen-Together.zip into a permanent folder. In chrome://extensions disable or remove v0.1. Enable Developer mode, click Load unpacked and choose the folder containing manifest.json. If you replaced the files in the exact same folder, click Reload instead.
-2. Pin the extension. Refresh existing music tabs. Use version 0.2.4 on both devices. Old codes do not work. There is no server launcher or account setup for the extension.
-3. Use separate music accounts. On Spotify use the English web player, choose this browser as the playback device and use accounts that allow on-demand playback and seeking.
+Listen Together is a Chrome extension for group listening on **Spotify, YouTube Music, YouTube and SoundCloud**. One person hosts; everyone else joins with an invite and hears the same song at the same moment, with a shared queue, chat, live reactions and synced lyrics.
 
-## Listen
+Only the host needs a music app open. Guests hear the host's audio straight inside the extension — no music account or app needed on their side.
 
-Host — Start a song on Spotify, YouTube Music, YouTube or SoundCloud. With that tab active, open the extension, enter your name and choose Create room. Copy the invite once connected. Send it privately. Control playback from the original player.
+![Version](https://img.shields.io/badge/version-0.4.9-black) ![Chrome](https://img.shields.io/badge/Chrome-116%2B-black) ![Manifest](https://img.shields.io/badge/Manifest-V3-black)
 
-Guest — Sign into the same service in Chrome, enter a name, paste the entire invite and click Join room. The extension opens the shared song. If the browser prevents autoplay, click Play once on that song.
+---
 
-You can close the side panel. Keep Chrome and the music tab open. Open the panel again for chat or queue controls. Closing the player tab leaves the room. Ending the host session ends the room. Background playback can continue on the music site afterward.
+## Features
 
-## Queue and chat
+**Listening**
+- Host shares their music tab's audio with the room (WebRTC, high-quality stereo Opus)
+- Guests can instead play in their own Spotify/YouTube, synced to the host's position
+- Spotify Canvas — the song's looping video plays behind the player (with a still-cover toggle)
+- Synced lyrics (LRCLIB) that follow the song; works for slowed / sped-up versions too
+- Auto-switches when the host changes music app
 
-Paste full track addresses from the browser address bar. Short share links, playlists, podcasts and live streams are unsupported. Up to 30 distinct tracks are queued. Click the arrow to vote or the check to withdraw. The highest vote count plays first, with older requests winning ties. Votes are per session.
+**Room**
+- Shared queue with search by song name on the room's platform, votes and auto-play
+- Vote to skip, chat with unread badge and previews, floating emoji reactions
+- Host controls: who may add songs, chat or control playback; remove people
+- Named rooms you can resume later with the same invite link
+- Private rooms: everyone inside shows as offline to friends; invite only
 
-Auto is on by default. At the end of a song, the host opens the top request. If the platform requires a gesture, click Play. Requests leave the queue when playback starts. Turn Auto off for manual approval. Only the host can play a request immediately or remove it. Native autoplay, crossfade or a manual skip near the end may affect end detection.
+**Friends** (optional sign-in)
+- Email/password accounts, friend requests
+- See which friends are listening now, ask to join, and the host lets you in
 
-The last 30 messages are visible to the room, including new arrivals. The host keeps room data in memory. Reactions are temporary.
+**Also**
+- Light and dark themes, responsive side panel
+- Built-in ad blocker (network filter plus ad skipping on YouTube)
 
-## Connection and privacy
+---
 
-This beta uses the shared public EMQX test MQTT broker at broker.emqx.io on port 8084. There is no dedicated production server or uptime guarantee. The extension encrypts room messages with AES-GCM and signs host updates with ECDSA before publishing. The relay can see connection metadata, traffic timing and encrypted packets. Anyone with the invite can decrypt messages, join, vote and request music. Use only with trusted friends. Never post the code publicly. No audio or account credentials are shared by the extension.
+## Install (from the ZIP)
 
-The extension retries dropped connections. Guests wait up to 60 seconds for a missing host while connected to the broker. Reloading the extension, restarting Chrome or losing the host worker can end the session. Recreate the room if necessary. Keep system clocks within two minutes of each other.
+You need **Google Chrome 116 or newer** on a desktop computer (Windows, macOS, Linux or ChromeOS). Other Chromium browsers such as Edge or Brave usually work too.
 
-## Playback limits
+### 1. Download
 
-Playback timing is approximate. Updates run about every 800 ms, with correction thresholds of 350 ms for YouTube and 1.5 seconds for Spotify and SoundCloud. Browser restrictions, buffering, player changes and ads affect timing. The ad switch filters selected third-party domains on supported sites even outside rooms. It does not block Spotify audio ads. Detected host ads pause the shared timeline. Guests catch up after detected local ads. Disable the filter and reload if playback fails.
+Either:
+- Open the **[Releases](https://github.com/Justasushant/listen-together/releases)** page and download **`ListenTogether-<version>.zip`**, or
+- Click **Code → Download ZIP** on this page (you'll get the whole project).
 
-## Tests
+### 2. Unpack
 
-Set PW_DIR to the directory containing node_modules/playwright with Chromium installed. Run npm test. The integration test uses the actual public relay and two Chromium profiles with generated audio. spotify-test.js checks a simulated Spotify player. Signed-in streaming services need separate testing. The bundled MQTT.js client and license are in extension/. The old server.js and Start-room.cmd are legacy v0.1 files and are unused by this version.
+Chrome loads unpacked extensions from a normal folder, so the ZIP must be extracted first.
 
-## Cloud queue storage in 0.2.4
+- **Windows:** right-click the ZIP → **Extract All…** → choose a permanent place, e.g. `Documents\ListenTogether` → **Extract**.
+- **macOS:** double-click the ZIP; move the new folder somewhere permanent, e.g. your Documents folder.
+- **Linux:** `unzip ListenTogether-<version>.zip -d ~/ListenTogether`
 
-There is no local server requirement. The extension sends encrypted queues to the Vercel function in api/queue.js. The host browser automatically restores pending links and autoplay for the same platform and Chrome profile. Other guests in future rooms can see those requests. Votes, names, invites, audio, messages and playback positions are excluded from Atlas. Removing extension storage loses the decryption key. Atlas expires records 30 days after the last change. Session only indicates a storage failure. The live room can still work over EMQX.
+> Keep this folder. Chrome reads the extension from it every time it starts — if you delete or move the folder, the extension stops working.
 
-The API accepts extension POST requests with a random profile-derived capability. Anyone with that capability can replace the encrypted record. The endpoint has no user accounts or rate limits. Keep capabilities private. Use production-only ATLAS_USER and ATLAS_PASSWORD secrets on Vercel. The database role is readWrite on listen_together.host_queues only. The collection needs a TTL index on expiresAt with expireAfterSeconds 0. Preview deployments should remain protected.
+The right folder is the one that contains **`manifest.json`**. In the release ZIP that's the folder you extracted. In the full-project ZIP it's the **`extension`** folder inside it.
 
-Run node api-test.js with database credentials in the environment for a local read test. Run node database-test.js with PW_DIR set to verify a live cloud round trip. That test saves a temporary record identifier in .test-queue-id for cleanup via database.ps1 --cleanup-test on the configured development computer. The old database.js and server.js are legacy development tools. The retired helper launcher is disabled.
+### 3. Load it into Chrome
+
+1. Open **`chrome://extensions`** in the address bar.
+2. Turn on **Developer mode** (top-right switch).
+3. Click **Load unpacked**.
+4. Select the folder that contains `manifest.json` and click **Select Folder**.
+5. Listen Together appears in the list. Click the **puzzle-piece icon** in Chrome's toolbar and **pin** Listen Together.
+
+Chrome may show a "Disable developer mode extensions" notice when it starts. That's normal for extensions not installed from the Chrome Web Store; click the **×** to keep it.
+
+### Updating
+
+Download the new ZIP, extract it **over the same folder** (replace the files), then click **↻ Reload** on the Listen Together card in `chrome://extensions`, and refresh any open music tabs.
+
+---
+
+## How to use
+
+### Host a room
+1. Open Spotify, YouTube Music, YouTube or SoundCloud in a tab and start a song.
+2. On that tab, click the **Listen Together** icon in the toolbar. The side panel opens.
+3. Enter your name (and optionally a room name, or switch on **Private room**) and click **Create room**.
+4. Audio sharing starts from that tab. If it doesn't, go to the music tab and click the toolbar icon again — Chrome only lets an extension capture a tab's sound right after you click it there. Shortcut: **Alt+Shift+L**, or right-click the page → *Share this tab's audio*.
+5. Click the **link icon** (top right of the player) to copy the invite and send it privately to friends.
+
+### Join a room
+1. Click the **Listen Together** icon to open the side panel.
+2. Enter your name, paste the invite and click **Join**.
+3. The host's music plays right in the extension. To use your own music app instead, tap **Use my app**.
+
+### Around the room
+| Tab | What's there |
+| --- | --- |
+| **Player** | Cover or video, play/pause/skip, emoji reactions, audio sharing, synced lyrics (tap **Sync** to jump to the current line), up next |
+| **Queue** | Search songs by name or paste a song link, vote songs up, Auto play next |
+| **Chat** | Room chat; new messages show a preview and a badge on other tabs |
+| **People** | Who's here, host controls, rename the room, invite friends, leave/end the room |
+
+**Your rooms** on the home screen lets you **Resume** a room you hosted (same invite) or **Rejoin** one you were in.
+
+### Friends (optional)
+Sign in from the home screen, add friends by the email they signed up with, and you'll see **Listening now** when they're in a room. **Ask to join** sends the host a request; when they tap **Let in** you join automatically. Turn off *Show friends what I'm listening to* to stay hidden.
+
+---
+
+## Build it yourself
+
+### The extension
+
+The extension is **plain JavaScript, HTML and CSS — there is no build step or bundler.** The [`extension`](extension) folder *is* the extension; load it unpacked exactly as above.
+
+```bash
+git clone https://github.com/Justasushant/listen-together.git
+```
+Then load `listen-together/extension` in `chrome://extensions` → **Load unpacked**. After editing files, click **↻ Reload** on the card and refresh the music tabs.
+
+To package a ZIP for sharing:
+
+```powershell
+Compress-Archive -Path extension\* -DestinationPath ListenTogether.zip -Force
+```
+```bash
+cd extension && zip -r ../ListenTogether.zip . -x "_metadata/*"
+```
+
+### The server (optional — accounts, friends, saved queues)
+
+Rooms themselves don't need a server: they run peer-to-peer over two public MQTT relays. The server only powers sign-in, friends and saved queues. It's two serverless functions in [`api/`](api) for **Vercel**, backed by **MongoDB Atlas**.
+
+1. **Atlas:** create a free cluster and a database user with `readWrite` on the `listen_together` database. Allow network access from anywhere (`0.0.0.0/0`) so Vercel can connect.
+2. **Vercel:** import this repository as a project. In **Settings → Environment Variables** add `ATLAS_USER` and `ATLAS_PASSWORD` (Production). Deploy. Collections and indexes are created on first use.
+3. **Point the extension at it:** the API address `https://listen-together-livid.vercel.app` appears in `extension/panel.js`, `extension/queue-store.js` and `host_permissions` in `extension/manifest.json`. Replace it with your own deployment's address, and update the cluster host in `api/account.js` / `api/queue.js` to match your Atlas cluster.
+
+Run locally with `npm install` and `npx vercel dev` (needs the same two environment variables).
+
+### Tests
+
+`npm test` runs the integration tests (`test.js`, `spotify-test.js`). They use Playwright Chromium: set `PW_DIR` to a folder whose `node_modules` contains `playwright` with Chromium installed.
+
+---
+
+## How it works
+
+| Part | Technology |
+| --- | --- |
+| Extension | Chrome Manifest V3: side panel, service worker, content scripts, offscreen document |
+| Room messages | Two public MQTT brokers (EMQX + HiveMQ) over WebSockets, **AES-GCM encrypted**, host updates **ECDSA-signed**; duplicates dropped |
+| Shared audio | `chrome.tabCapture` + WebRTC (STUN only), stereo Opus at 256 kbps |
+| Sync | Clock offset via ping/pong; exact player position from the page's media element |
+| Lyrics | [LRCLIB](https://lrclib.net) (free, open) |
+| Accounts & friends | Vercel serverless functions + MongoDB Atlas; passwords hashed with scrypt |
+| Ad blocking | `declarativeNetRequest` rules + in-page ad skipping |
+
+The invite link contains the room key, so **anyone with the invite can join** — share it only with people you trust. Relays see encrypted packets and connection metadata, never the content.
+
+---
+
+## Limitations
+
+- Desktop Chrome only (Chrome for Android doesn't support extensions).
+- Public test relays have no uptime guarantee.
+- Timing is very close but not sample-perfect; buffering and ads can cause small drift.
+- Streaming sites change their pages; if something stops working, refresh the music tab first.
+- This is an independent hobby project, not affiliated with Spotify, Google/YouTube or SoundCloud. Ad blocking may conflict with those services' terms — it can be switched off on the home screen.
+
+---
+
+Made by [Justasushant](https://github.com/Justasushant).

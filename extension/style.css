@@ -477,7 +477,7 @@ html,body{overflow-x:hidden}
 
 /* Home background illustration (light / dark); the headphones sit where the old icon was */
 #home{position:relative;isolation:isolate}
-#home::before,.wait-page::before{content:"";position:fixed;inset:0;z-index:-1;background:#fbf3ea url(bg-light.webp) center top/cover no-repeat;pointer-events:none}
+#home::before,.wait-page::before{content:"";position:fixed;inset:0;z-index:-1;background:#fbfbfb url(bg-light.webp) center top/cover no-repeat;pointer-events:none}
 .dark #home::before,.dark .wait-page::before{background:#000 url(bg-dark.webp) center top/cover no-repeat}
 .wait-page{background:transparent;isolation:isolate}
 .home-hero{width:auto;height:clamp(96px,22vh,170px);margin:0;background:none;box-shadow:none;border-radius:0}
@@ -488,3 +488,6 @@ html,body{overflow-x:hidden}
 .dark #home .card,.dark #home .room-row,.dark #home .now-row,.dark #home .switch-row.presence{background:rgba(28,24,32,.74);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 #home .brand .icon-btn{background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .dark #home .brand .icon-btn{background:rgba(40,34,46,.7)}
+/* Plain near-white background: grey frosted cards so white fields stand out */
+#home .card,#home .room-row,#home .now-row,#home .switch-row.presence{background:rgba(242,242,247,.86)}
+.dark #home .card,.dark #home .room-row,.dark #home .now-row,.dark #home .switch-row.presence{background:rgba(28,28,30,.86)}
