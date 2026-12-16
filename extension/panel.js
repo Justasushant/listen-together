@@ -658,6 +658,8 @@ el('renameForm').onsubmit=e=>{e.preventDefault();send({title:el('renameInput').v
 // --- Synced lyrics (LRCLIB, free and open) ---
 let lyricKey=null,lyricLines=[],lyricSynced=false,lyricOn=-1,lyricHold=0
 const lyricCache=new Map()
+// Slowed / sped-up edits: look up the original song and stretch its timing to this version.
+const variantRe=/\s*(?:[-–]\s*|[\(\[]\s*)?(?:super\s+)?(?:slowed|sped\s*up|speed\s*up|nightcore|daycore)(?:\s*(?:\+|&|and|n)\s*reverb(?:ed)?)?(?:\s*version)?\s*[\)\]]?/gi
 function songParts(st){
  let title=String(st.title||''),artist=String(st.artist||'')
  // YouTube-style "Artist - Song (Official Video)"
@@ -665,6 +667,7 @@ function songParts(st){
  if(m){artist=m[1];title=m[2]}
  title=title.replace(/\s*[\(\[][^\)\]]*\b(lyrics?|official|video|audio|visuali[sz]er|hd|4k|mv|music video|full song)\b[^\)\]]*[\)\]]/gi,'')
   .replace(/\s*[|｜].*$/,'').replace(/\s+(ft\.?|feat\.?|featuring)\s.*$/i,'').replace(/\s+-\s+(remaster(ed)?|live|radio edit).*$/i,'').trim()
+ title=title.replace(variantRe,'').replace(/\s*[-–]\s*$/,'').trim()
  artist=artist.replace(/\s*-\s*Topic$/i,'').replace(/VEVO$/i,'').split(/,|&|\s+x\s+|\s+feat/i)[0].trim()
  return {title,artist}
 }
@@ -688,12 +691,15 @@ async function fetchLyrics(st){
  if(!list.length)list=await ask({q:[title,artist].filter(Boolean).join(' ')})
  if(!Array.isArray(list)||!list.length)return null
  const d=st.duration||0
- const score=x=>(x.syncedLyrics?0:1000)+(d&&x.duration?Math.abs(x.duration-d):30)
+ const variant=new RegExp(variantRe.source,'i').test(String(st.title||''))
+ const score=x=>(x.syncedLyrics?0:1000)+(variant?0:d&&x.duration?Math.abs(x.duration-d):30)
  const best=list.filter(x=>x.syncedLyrics||x.plainLyrics).sort((a,b)=>score(a)-score(b))[0]
  if(!best||best.instrumental)return null
- if(d&&best.duration&&Math.abs(best.duration-d)>8&&!best.plainLyrics)return null
- return best.syncedLyrics&&(!d||!best.duration||Math.abs(best.duration-d)<=8)
-  ?{synced:true,lines:parseLrc(best.syncedLyrics)}
+ const stretch=variant&&d&&best.duration?d/best.duration:1
+ const fits=!d||!best.duration||Math.abs(best.duration*stretch-d)<=8&&stretch>.55&&stretch<1.8
+ if(!fits&&!best.plainLyrics)return null
+ return best.syncedLyrics&&fits
+  ?{synced:true,lines:parseLrc(best.syncedLyrics).map(l=>({...l,at:l.at*stretch}))}
   :{synced:false,lines:String(best.plainLyrics||'').split('\n').map(text=>({text:text.trim()}))}
 }
 function lyricsFor(st){

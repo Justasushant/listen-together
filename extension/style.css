@@ -389,3 +389,23 @@ html,body{overflow-x:hidden}
 .now-text small:first-child{color:var(--fg);font-weight:600;font-size:12px}
 .switch-row.presence{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--fill)}
 @media (prefers-reduced-motion:reduce){.now-art .eq b{animation:none;height:6px}}
+
+/* Fit any panel or phone width: long names and titles end in "…" instead of widening the page */
+#home,#room,.page,.sheet,.page>*,.sheet>*,#signedIn>*,#account>*{min-width:0;max-width:100%}
+.song,.friend,.person,.room-row,.now-row,.invite-card,.share-row,.switch-row{min-width:0;max-width:100%}
+.song .meta,.friend-text,.person>div:not(.avatar),.now-text,.share-text{flex:1 1 auto;min-width:0}
+.avatar{flex:0 0 auto}
+.song .meta b,.song .meta span,.person b,.person span,.friend-text b,.friend-text small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song .thumb,.song .acts,.friend .mini-pill,.person .mini-pill,.invite-card .mini-pill,.now-row .mini-pill,.room-row .pill-btn,.share-row .switch,.share-row .mini-pill{flex-shrink:0}
+.friend .mini-pill,.now-row .mini-pill{margin-left:auto}
+#song,#mini-song,#artist,#mini-artist{overflow-wrap:anywhere}
+@media (max-width:360px){
+ .person{gap:12px}.person .avatar{width:48px;height:48px;font-size:20px}.person b{font-size:17px}
+ .lyric-lines p{font-size:18px}
+ .switch-row>span{min-width:0}
+}
+
+/* Lyrics: sung and current lines white, upcoming lines dim */
+.lyric-lines p{color:rgba(255,255,255,.34)}
+.lyric-lines p.past{color:rgba(255,255,255,.82)}
+.lyric-lines p.on{color:#fff;text-shadow:0 0 18px rgba(255,255,255,.25)}
