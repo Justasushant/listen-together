@@ -409,3 +409,13 @@ html,body{overflow-x:hidden}
 .lyric-lines p{color:rgba(255,255,255,.34)}
 .lyric-lines p.past{color:rgba(255,255,255,.82)}
 .lyric-lines p.on{color:#fff;text-shadow:0 0 18px rgba(255,255,255,.25)}
+
+/* Lyrics: Sync button */
+.lyric-acts{display:flex;align-items:center;gap:12px}
+.lyric-sync{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border:0;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font:600 13px/1 inherit;cursor:pointer}
+.lyric-sync .ic{width:15px;height:15px;stroke-width:2}
+.lyric-sync:hover{background:rgba(255,255,255,.24)}
+.lyric-sync.away{background:#fff;color:#111}
+.lyric-sync.spin .ic{animation:lyspin .6s ease}
+@keyframes lyspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.lyric-sync.spin .ic{animation:none}}

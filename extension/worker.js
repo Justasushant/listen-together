@@ -154,14 +154,15 @@ class Room extends Relay{
   this.users=new Map([[this.id,{name:this.name,time:Date.now()}]])
   this.queue=[];this.chat=[];this.auto=true;this.offset=0
   // Host controls: what guests may do. banned holds removed guests for this room.
-  this.rules={queue:true,chat:true,control:false};this.banned=new Set()
+  // private: friends see the host (and guests) as offline; only people given the invite can join.
+  this.rules={queue:true,chat:true,control:false,private:saved?saved.private===true:m.private===true};this.banned=new Set()
   // Guests listen through the host's shared audio unless they choose their own music app.
   this.ownPlayer=false;this.asks=new Map()
   this.status='Connecting…';this.last=Date.now()
  }
  remember(){
   if(!this.invite)return
-  saveRoom({invite:this.invite,title:this.title,host:this.host,platform:this.platform,...(this.host?{jwk:this.jwk}:{})}).catch(()=>{})
+  saveRoom({invite:this.invite,title:this.title,host:this.host,platform:this.platform,private:!!this.rules.private,...(this.host?{jwk:this.jwk}:{})}).catch(()=>{})
  }
  skipNeed(){return Math.floor(Math.max(1,this.users.size-1)/2)+1}
  skipView(){
@@ -233,8 +234,15 @@ class Room extends Relay{
   }
   if(action.rules&&typeof action.rules==='object'){
    if(!this.host)throw Error('Only the host can change room settings.')
-   for(const k of ['queue','chat','control'])if(typeof action.rules[k]==='boolean')this.rules[k]=action.rules[k]
+   for(const k of ['queue','chat','control','private'])if(typeof action.rules[k]==='boolean')this.rules[k]=action.rules[k]
+   this.remember()
    return this.snapshot(true)
+  }
+  if(action.resync===true){
+   // Fresh position now: the host re-reads the player; a guest re-measures the clock offset.
+   if(this.host){this.fullAt=0;if(!this.busy)this.tick()}
+   else{this.pingAt=0;this.best=Infinity;this.tick()}
+   return
   }
   if(typeof action.title==='string'){
    if(!this.host)throw Error('Only the host can rename the room.')
@@ -278,7 +286,7 @@ class Room extends Relay{
     if(typeof m.title==='string')this.title=roomTitle(m.title)
     this.remembered=true;this.remember()
    }
-   if(m.rules&&typeof m.rules==='object')this.rules={queue:m.rules.queue!==false,chat:m.rules.chat!==false,control:m.rules.control===true}
+   if(m.rules&&typeof m.rules==='object')this.rules={queue:m.rules.queue!==false,chat:m.rules.chat!==false,control:m.rules.control===true,private:m.rules.private===true}
    if(!sites.includes(m.platform))return
    if(this.platform&&m.platform!==this.platform)this.target=null
    this.platform=m.platform

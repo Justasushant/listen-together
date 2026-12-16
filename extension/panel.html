@@ -32,6 +32,7 @@
   <symbol id="t-people-f" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="M2.8 19.4c0-3.6 2.8-6.1 6.2-6.1s6.2 2.5 6.2 6.1z"/><circle cx="16.6" cy="8.6" r="2.8" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="M16.8 13.2c2.9.2 4.6 2.3 4.6 5.4v.8h-4.6c0-2.4-.9-4.6-2.3-5.9.7-.2 1.5-.3 2.3-.3z"/></symbol>
   <symbol id="i-motion" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.3 9.4v5.2c0 .4.4.6.8.4l4.1-2.6c.3-.2.3-.6 0-.8l-4.1-2.6c-.4-.2-.8 0-.8.4z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-still" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 16.5l4.6-4.2 3.4 3 2.6-2.3 5.4 4.6"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 0 1-12.9 5.2M4.5 12A7.5 7.5 0 0 1 17.4 6.8"/><path d="M17.8 3.2v3.9h-3.9M6.2 20.8v-3.9h3.9"/></symbol>
  </defs>
 </svg>
 
@@ -155,7 +156,7 @@
     </div>
     <button class="skip-pill" id="skipVote" hidden><svg class="ic"><use href="#i-next"/></svg><span id="skipText">Vote to skip</span></button>
     <section id="lyrics" class="lyrics" hidden>
-     <div class="head"><h3>Lyrics</h3><button class="link" id="lyricsMore">Expand</button></div>
+     <div class="head"><h3>Lyrics</h3><span class="lyric-acts"><button class="lyric-sync" id="lyricSync" title="Jump to the line playing now" aria-label="Sync lyrics now"><svg class="ic"><use href="#i-sync"/></svg><span>Sync</span></button><button class="link" id="lyricsMore">Expand</button></span></div>
      <div id="lyricLines" class="lyric-lines"></div>
      <small class="lyrics-src">Lyrics from LRCLIB</small>
     </section>

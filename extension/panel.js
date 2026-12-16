@@ -728,13 +728,24 @@ function lyricsAt(pos){
  const box=el('lyricLines'),ps=box.children
  ps[lyricOn]?.classList.remove('on')
  lyricOn=i
- for(let k=0;k<ps.length;k++)ps[k].classList.toggle('past',k<i)
+ for(let k=0;k<ps.length;k++){ps[k].classList.toggle('past',k<i);ps[k].classList.toggle('on',k===i)}
  const p=ps[i];if(!p)return
  p.classList.add('on')
  if(Date.now()>lyricHold)box.scrollTo({top:p.offsetTop-box.clientHeight/2+p.offsetHeight/2,behavior:'smooth'})
 }
-el('lyricLines').addEventListener('wheel',()=>lyricHold=Date.now()+4000,{passive:true})
-el('lyricLines').addEventListener('touchmove',()=>lyricHold=Date.now()+4000,{passive:true})
+// Scrolling the lyrics yourself pauses auto-follow; it resumes by itself after a few seconds,
+// or straight away with Sync (which also asks the room for a fresh play position).
+function holdLyrics(){lyricHold=Date.now()+5000;el('lyricSync').classList.add('away')}
+el('lyricLines').addEventListener('wheel',holdLyrics,{passive:true})
+el('lyricLines').addEventListener('touchmove',holdLyrics,{passive:true})
+el('lyricLines').addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.offsetX>el('lyricLines').clientWidth)holdLyrics()})
+function syncLyrics(){
+ lyricHold=0;lyricOn=-1;el('lyricSync').classList.remove('away')
+ const b=el('lyricSync');b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin')
+ send({resync:true})
+}
+el('lyricSync').onclick=syncLyrics
+setInterval(()=>{if(lyricHold&&Date.now()>lyricHold){lyricHold=0;lyricOn=-1;el('lyricSync').classList.remove('away')}},500)
 el('lyricsMore').onclick=()=>{
  const big=el('lyrics').classList.toggle('big')
  el('lyricsMore').textContent=big?'Collapse':'Expand'
