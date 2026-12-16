@@ -3,6 +3,7 @@ const symbols=['❤️','🔥','✨','👍','😂','🎉','👏','😮','🥹','
 let roomKey=null,roomName='',nowKey=''
 let rules={queue:true,chat:true,control:false},account=null,lastMe=null,roomInvite=null,roomTitle=''
 let unread=0,prevChat=null,snackTimer,searchTimer,searchSeq=0
+let audioDelay=0
 let host,invite,platform,state,offset,auto,liveTimer,lastReaction,queueKey,chatKey,current='player',lastQueue=[],volumeUntil=0
 
 function theme(dark){
@@ -301,7 +302,7 @@ function onMessage(m){
  el('home').hidden=!m.closed;el('room').hidden=!!m.closed
  if(m.closed&&roomKey){roomKey=null;refreshMe()}
  if(m.closed){tab('player');unread=0;badge();prevChat=null;state=null;queueKey=chatKey=null;el('live').textContent='';return}
- ;({host,invite,platform,state,offset,auto}=m)
+ ;({host,invite,platform,state,offset,auto}=m);audioDelay=m.audioDelay||0
  roomInvite=invite;roomTitle=state?.title||''
  const nk=[m.key,m.title,state?.title].join('|')
  roomKey=m.key||null;roomName=m.title||''
@@ -414,7 +415,6 @@ setInterval(()=>{
  el('progress').value=state?pos/state.duration:0
  el('bar').style.width=(state?.duration?pos/state.duration*100:0)+'%'
  el('time').textContent=stamp(pos);el('duration').textContent=stamp(state?.duration||0)
- lyricsAt(pos)
 },250)
 
 let coverUrl
@@ -723,7 +723,7 @@ function lyricsFor(st){
 function lyricsAt(pos){
  if(!lyricSynced||!lyricLines.length||el('lyrics').hidden)return
  let i=-1
- for(let k=0;k<lyricLines.length;k++){if(lyricLines[k].at<=pos+.25)i=k;else break}
+ for(let k=0;k<lyricLines.length;k++){if(lyricLines[k].at<=pos+.12)i=k;else break}
  if(i===lyricOn)return
  const box=el('lyricLines'),ps=box.children
  ps[lyricOn]?.classList.remove('on')
@@ -815,3 +815,10 @@ function coverTone(src){
  img.onerror=()=>{if(toneFor===src)set('#2c2c2e')}
  img.src=src
 }
+
+// Lyrics follow the song 10 times a second, shifted by how late shared audio reaches this guest.
+setInterval(()=>{
+ if(!state||!lyricSynced)return
+ const pos=Math.min(state.duration,state.pos+(state.paused?0:Math.max(0,Date.now()+offset-state.at)/1000*(state.rate||1)))
+ lyricsAt(pos-audioDelay)
+},100)

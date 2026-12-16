@@ -46,7 +46,9 @@ async function closeAudio(){
  if((await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length)await chrome.offscreen.closeDocument().catch(()=>{})
 }
 chrome.runtime.onMessage.addListener(m=>{
- if(m.from==='audio'&&room)room.peerState(m.peer,m.state)
+ if(m.from!=='audio'||!room)return
+ if(Number.isFinite(m.delay)){room.audioDelay=Math.max(0,Math.min(3,m.delay));return}
+ room.peerState(m.peer,m.state)
 })
 chrome.runtime.onMessage.addListener((m,sender)=>{
  const id=sender.tab?.id
@@ -188,7 +190,7 @@ class Room extends Relay{
  view(){
   const {host,invite,platform,state,status,queue,chat,auto,reaction,id,offset,online}=this
   const peersUp=this.host?[...(this.peers||new Map()).values()].filter(p=>p.state==='connected').length:0
-  return {key:this.invite,title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
+  return {audioDelay:!this.host&&this.listening&&!this.ownPlayer?this.audioDelay||0:0,key:this.invite,title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
    names:[...this.users.values()].map(u=>u.name)}
  }
  close(error){
@@ -491,7 +493,7 @@ class Room extends Relay{
     const {q,since}=this.pending
     if(url===q.url&&!s.paused){
      this.queue=this.queue.filter(x=>x!==q);this.pending=null
-     this.state={...s,url,at:Date.now()};this.snapshot(true)
+     this.state={...s,url,at:Number.isFinite(s.at)&&Math.abs(Date.now()-s.at)<5000?s.at:Date.now()};this.snapshot(true)
     }else if(Date.now()-since>45000){
      this.pending=null;this.state=null;this.auto=false;this.status='Press play or retry the queued song';this.snapshot(true)
     }else{
@@ -502,7 +504,7 @@ class Room extends Relay{
     const prev=this.state
     const nearEnd=prev&&!prev.paused&&prev.duration-prev.pos<2.5
     const ended=s.ended||s.pos>=s.duration||nearEnd&&(prev.url!==url||s.pos<1||s.paused&&s.duration-s.pos<=1)
-    this.state={...s,url,at:Date.now()}
+    this.state={...s,url,at:Number.isFinite(s.at)&&Math.abs(Date.now()-s.at)<5000?s.at:Date.now()}
     if(this.platform==='open.spotify.com'&&this.canvasFor!==url){
      this.canvasFor=url;this.canvasUrl=''
      chrome.tabs.sendMessage(this.tab,{canvas:url}).then(u=>{if(this.canvasFor===url&&typeof u==='string'){this.canvasUrl=u;this.snapshot(true)}}).catch(()=>{})

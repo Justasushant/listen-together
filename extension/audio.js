@@ -77,6 +77,17 @@ async function handle(m){
  }
  return {ok:true}
 }
+// Guests: report how far behind the host's audio plays here, so lyrics can line up with what you hear.
+setInterval(async()=>{
+ const pc=peers.get('host')
+ if(!pc||pc.connectionState!=='connected')return
+ let buffer=0,rtt=0
+ for(const r of (await pc.getStats()).values()){
+  if(r.type==='inbound-rtp'&&r.kind==='audio'&&r.jitterBufferEmittedCount)buffer=r.jitterBufferDelay/r.jitterBufferEmittedCount
+  if(r.type==='candidate-pair'&&r.nominated&&r.state==='succeeded'&&Number.isFinite(r.currentRoundTripTime))rtt=r.currentRoundTripTime
+ }
+ chrome.runtime.sendMessage({from:'audio',delay:buffer+rtt/2+.03}).catch(()=>{})
+},3000)
 function stop(){
  for(const pc of peers.values())pc.close()
  peers.clear()

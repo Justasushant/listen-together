@@ -28,6 +28,14 @@
  HTMLMediaElement.prototype.play=function(){media.add(this);return origPlay.apply(this,arguments)}
  const origCreate=document.createElement
  document.createElement=function(tag){const el=origCreate.apply(this,arguments);if(/^(audio|video)$/i.test(String(tag)))media.add(el);return el}
+ // Exact play position for synced lyrics: the on-screen clock only shows whole seconds.
+ setInterval(()=>{
+  let best=null
+  for(const m of media){
+   try{if(m.isConnected===false&&m.paused)continue;if(!Number.isFinite(m.duration)||m.duration<=0||m.readyState<1)continue;if(!best||!m.paused&&best.paused)best=m}catch{}
+  }
+  if(best)window.postMessage({ltClock:{pos:best.currentTime,duration:best.duration,paused:best.paused,rate:best.playbackRate,at:Date.now()}},location.origin)
+ },250)
  let skipping=false
  window.addEventListener('message',e=>{
   if(e.source!==window||typeof e.data?.ltAd!=='boolean')return

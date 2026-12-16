@@ -3,6 +3,26 @@ const seconds=e=>e?.textContent.trim().split(':').reduce((a,b)=>a*60+Number(b),0
 const link=()=>spotify?($('[data-testid="context-item-link"]')||$('[data-testid="now-playing-bar"] a[href*="/track/"]')):$('.playbackSoundBadge__titleLink')
 const toggle=()=>$(spotify?'[data-testid="control-button-playpause"]':'.playControls__play')
 const bar=()=>$(spotify?'[data-testid="playback-progressbar"] [data-testid="progress-bar"],[data-testid="playback-progressbar"],.playback-bar__progress-time + div':'.playbackTimeline__progressWrapper')
+// Precise position for Spotify/SoundCloud. Best: the exact time from the page's media element
+// (search-main.js). Fallback: watch the whole-second clock and time when it ticks over.
+let clock=null,textSec=null,textAt=0,phase=false
+window.addEventListener('message',e=>{
+ const c=e.source===window&&e.data?.ltClock
+ if(c&&Number.isFinite(c.pos)&&Number.isFinite(c.duration)&&Number.isFinite(c.at))clock=c
+})
+const clockEl=()=>$(spotify?'[data-testid="playback-position"]':'.playbackTimeline__timePassed span[aria-hidden]')
+if(spotify||cloud)setInterval(()=>{
+ const s=seconds(clockEl())
+ if(s===textSec)return
+ phase=textSec!==null&&s===textSec+1;textAt=Date.now();textSec=s
+},50)
+function precise(pos,duration,paused){
+ const now=Date.now(),c=clock
+ if(c&&now-c.at<1500&&Math.abs(c.duration-duration)<3&&Math.abs(c.pos-pos)<2.5)
+  return {pos:c.pos+(c.paused?0:(now-c.at)/1000*(c.rate||1)),paused:c.paused}
+ if(phase&&!paused&&pos===textSec)return {pos:pos+Math.min(.95,(now-textAt)/1000),paused}
+ return {pos,paused}
+}
 function read(){
  const v=$('video'),a=link(),meta=navigator.mediaSession.metadata
  if($('.ad-showing,.ad-interrupting')||document.title==='Advertisement'||spotify&&(/^(advertisement|spotify ad|advertisement from spotify)$/i.test(meta?.title||'')||!!$('[data-testid="now-playing-bar"] [data-testid="ad-container"]')))return {ad:true}
@@ -13,6 +33,7 @@ function read(){
   pos=seconds($(spotify?'[data-testid="playback-position"]':'.playbackTimeline__timePassed span[aria-hidden]'))
   duration=seconds($(spotify?'[data-testid="playback-duration"]':'.playbackTimeline__duration span[aria-hidden]'))
   paused=cloud?!toggle().classList.contains('playing'):toggle().getAttribute('aria-label')==='Play'||!!toggle().querySelector('[data-encore-id="icon"][aria-label="Play"]')
+  ;({pos,paused}=precise(pos,duration,paused))
  }
  if(!Number.isFinite(pos)||!Number.isFinite(duration)||duration<=0)return {}
  const title=(a?.innerText?.trim()||meta?.title||document.title).slice(0,150)
@@ -24,7 +45,7 @@ function read(){
  sizes.sort((a,b)=>b.w-a.w)
  const cover=sizes[0]?.src||art?.currentSrc||art?.src||(cloud?null:v?.poster)
  if(spotify)url=spotifyTrack(a,title,duration)
- return {cover,ended:!spotify&&!cloud&&v.ended,url,pos,duration,paused,rate:spotify||cloud?1:v.playbackRate,title,artist:(artist||meta?.artist)?.slice(0,100)}
+ return {at:Date.now(),cover,ended:!spotify&&!cloud&&v.ended,url,pos,duration,paused,rate:spotify||cloud?1:v.playbackRate,title,artist:(artist||meta?.artist)?.slice(0,100)}
 }
 let lastClick=0
 function click(el){
