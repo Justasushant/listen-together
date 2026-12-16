@@ -14,7 +14,7 @@ function db(){
   })
  }
  const d=client.db('listen_together')
- return {users:d.collection('users'),sessions:d.collection('sessions'),invites:d.collection('invites'),attempts:d.collection('attempts')}
+ return {users:d.collection('users'),sessions:d.collection('sessions'),invites:d.collection('invites'),attempts:d.collection('attempts'),asks:d.collection('asks')}
 }
 async function ensureIndexes(c){
  if(indexed)return
@@ -23,7 +23,9 @@ async function ensureIndexes(c){
   c.sessions.createIndex({expiresAt:1},{expireAfterSeconds:0}),
   c.invites.createIndex({expiresAt:1},{expireAfterSeconds:0}),
   c.invites.createIndex({to:1}),
-  c.attempts.createIndex({expiresAt:1},{expireAfterSeconds:0})
+  c.attempts.createIndex({expiresAt:1},{expireAfterSeconds:0}),
+  c.asks.createIndex({expiresAt:1},{expireAfterSeconds:0}),
+  c.asks.createIndex({to:1}),c.asks.createIndex({from:1})
  ])
  indexed=true
 }
@@ -32,7 +34,7 @@ class Fail extends Error{constructor(status,message){super(message);this.status=
 const fail=(status,message)=>{throw new Fail(status,message)}
 const sha=x=>createHash('sha256').update(x).digest('hex')
 const hashPassword=(password,salt)=>new Promise((ok,no)=>scrypt(password,salt,64,{N:16384,r:8,p:1},(e,k)=>e?no(e):ok(k)))
-const ONLINE_MS=2*60*1000,SESSION_MS=30*86400000,INVITE_MS=6*3600000
+const ASK_MS=10*60000,ONLINE_MS=2*60*1000,SESSION_MS=30*86400000,INVITE_MS=6*3600000
 
 function cleanEmail(v){
  const e=typeof v==='string'?v.trim().toLowerCase():''
@@ -57,7 +59,6 @@ function cleanNow(n){
  const out={room:str(n.room,40),song:str(n.song,120),artist:str(n.artist,100),host:n.host===true}
  if(SITES.includes(n.platform))out.platform=n.platform
  if(typeof n.cover==='string'&&n.cover.length<400&&/^https:\/\/([\w-]+\.)*(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|sndcdn\.com|ggpht\.com)\//.test(n.cover))out.cover=n.cover
- if(typeof n.invite==='string'&&/^[\w-]{43}\.[\w-]{87}$/.test(n.invite))out.invite=n.invite
  return out.room||out.song?out:null
 }
 const oid=v=>{try{return new ObjectId(String(v))}catch{fail(400,'Unknown person.')}}
@@ -120,17 +121,23 @@ const actions={
  async me(c,b,req){
   const {user}=await signedIn(c,req)
   const listening=typeof b.listening==='string'?b.listening.slice(0,120):''
-  await c.users.updateOne({_id:user._id},{$set:{seen:new Date(),listening,now:cleanNow(b.now)}})
+  // hidden: in a private room, friends see you as offline.
+  const hidden=b.hidden===true
+  await c.users.updateOne({_id:user._id},{$set:{seen:new Date(),hidden,listening:hidden?'':listening,now:hidden?null:cleanNow(b.now)}})
   const ids=[...user.friends,...user.requests]
-  const people=new Map((await c.users.find({_id:{$in:ids}},{projection:{name:1,email:1,seen:1,listening:1,now:1}}).toArray()).map(u=>[String(u._id),u]))
+  const people=new Map((await c.users.find({_id:{$in:ids}},{projection:{name:1,email:1,seen:1,listening:1,now:1,hidden:1}}).toArray()).map(u=>[String(u._id),u]))
   const now=Date.now()
-  const card=id=>{const u=people.get(String(id));return u&&{id:String(u._id),name:u.name,email:u.email,online:now-u.seen<ONLINE_MS,listening:now-u.seen<ONLINE_MS?u.listening||'':'',now:now-u.seen<ONLINE_MS&&user.friends.some(f=>f.equals(u._id))?u.now||null:null}}
+  const card=id=>{const u=people.get(String(id));if(!u)return null;const on=now-u.seen<ONLINE_MS&&!u.hidden;return {id:String(u._id),name:u.name,email:u.email,online:on,listening:on?u.listening||'':'',now:on&&user.friends.some(f=>f.equals(u._id))?u.now||null:null}}
+  const asks=await c.asks.find({to:user._id,status:'pending',expiresAt:{$gt:new Date()}}).sort({at:1}).limit(10).toArray()
+  const sent=await c.asks.find({from:user._id,expiresAt:{$gt:new Date()}}).limit(10).toArray()
   const invites=await c.invites.find({to:user._id,expiresAt:{$gt:new Date()}}).sort({at:-1}).limit(10).toArray()
   return {
    user:{id:String(user._id),name:user.name,email:user.email},
    friends:user.friends.map(card).filter(Boolean).sort((a,b)=>b.online-a.online||a.name.localeCompare(b.name)),
    requests:user.requests.map(card).filter(Boolean),
-   invites:invites.map(i=>({id:String(i._id),from:i.fromName,invite:i.invite,title:i.title,platform:i.platform,at:i.at}))
+   asks:asks.map(a=>({id:String(a._id),from:String(a.from),name:a.fromName,at:a.at})),
+   sent:sent.map(a=>({to:String(a.to),status:a.status})),
+   invites:invites.map(i=>({id:String(i._id),fromId:String(i.from),from:i.fromName,invite:i.invite,title:i.title,platform:i.platform,at:i.at}))
   }
  },
  async rename(c,b,req){
@@ -178,6 +185,31 @@ const actions={
   await c.invites.insertOne({to:id,from:user._id,fromName:user.name,invite:b.invite,
    title:typeof b.title==='string'?b.title.slice(0,120):'',platform:typeof b.platform==='string'?b.platform.slice(0,40):'',
    at:new Date(),expiresAt:new Date(Date.now()+INVITE_MS)})
+  return {ok:true}
+ },
+ // Ask a friend who is hosting a (non-private) room to let you in. They see it right away.
+ async ask(c,b,req){
+  const {user}=await signedIn(c,req)
+  const id=oid(b.id)
+  if(!user.friends.some(x=>x.equals(id)))fail(403,'You can only ask friends.')
+  const host=await c.users.findOne({_id:id},{projection:{seen:1,hidden:1,now:1}})
+  if(!host||host.hidden||!host.now?.host||Date.now()-host.seen>ONLINE_MS)fail(409,'They aren’t hosting a room right now.')
+  if(await c.asks.countDocuments({to:id,status:'pending',expiresAt:{$gt:new Date()}})>=10)fail(429,'They have too many requests. Try again shortly.')
+  await c.asks.updateOne({to:id,from:user._id},{$set:{fromName:user.name,status:'pending',at:new Date(),expiresAt:new Date(Date.now()+ASK_MS)}},{upsert:true})
+  return {ok:true}
+ },
+ // Host: accept (sends your room invite to the asker) or decline.
+ async answer(c,b,req){
+  const {user}=await signedIn(c,req)
+  const ask=await c.asks.findOne({_id:oid(b.id),to:user._id,status:'pending'})
+  if(!ask)fail(404,'That request is gone.')
+  if(b.accept!==true){await c.asks.updateOne({_id:ask._id},{$set:{status:'declined'}});return {ok:true}}
+  if(typeof b.invite!=='string'||!/^[\w-]{43}\.[\w-]{87}$/.test(b.invite))fail(400,'No room to let them into.')
+  await c.invites.deleteMany({to:ask.from,from:user._id})
+  await c.invites.insertOne({to:ask.from,from:user._id,fromName:user.name,invite:b.invite,
+   title:typeof b.title==='string'?b.title.slice(0,120):'',platform:typeof b.platform==='string'?b.platform.slice(0,40):'',
+   at:new Date(),expiresAt:new Date(Date.now()+INVITE_MS)})
+  await c.asks.updateOne({_id:ask._id},{$set:{status:'accepted'}})
   return {ok:true}
  },
  async dismiss(c,b,req){

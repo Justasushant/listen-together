@@ -424,3 +424,14 @@ html,body{overflow-x:hidden}
 .lyric-lines{height:200px;padding:4px 0 160px;-webkit-mask-image:linear-gradient(180deg,#000 0,#000 78%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 78%,transparent 100%)}
 .lyrics.big .lyric-lines{height:min(62vh,520px);padding-bottom:45vh}
 .lyric-lines.plain{padding:4px 0}
+
+/* Join request toast (host) */
+.ask-toast{position:fixed;left:12px;right:12px;bottom:84px;z-index:30;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;border-radius:20px;background:var(--bg);color:var(--fg);box-shadow:0 12px 34px rgba(0,0,0,.22),0 0 0 .5px var(--edge);animation:askin .28s cubic-bezier(.2,.9,.3,1.2)}
+.ask-toast .avatar{width:40px;height:40px;font-size:16px}
+.ask-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.ask-text b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ask-text small{font-size:12.5px;color:var(--muted)}
+.ask-toast .mini-pill{flex-shrink:0}
+@keyframes askin{from{transform:translateY(16px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ask-toast{animation:none}}
+.private-row{margin:2px 0 14px;padding:12px 14px;border-radius:16px;background:var(--bg)}

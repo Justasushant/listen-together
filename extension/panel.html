@@ -44,6 +44,7 @@
  <div class="card">
   <label class="field"><span>Your name</span><input id="name" maxlength="24" placeholder="Name" autocomplete="off"></label>
   <label class="field"><span>Room name</span><input id="roomName" maxlength="40" placeholder="Optional · e.g. Late night vibes" autocomplete="off"></label>
+  <label class="switch-row private-row"><span>Private room<small class="muted">Friends see you as offline. Only people you invite can join.</small></span><input type="checkbox" id="privateRoom" class="switch"></label>
   <button class="primary" id="create">Create room</button>
   <div id="pick" class="pick" hidden>
    <p>No music tab is open. Where do you want to listen?</p>
@@ -78,7 +79,7 @@
    <form class="pill-input" id="addFriend"><input id="friendEmail" type="email" placeholder="Add a friend by email" autocomplete="off" required><button class="round" aria-label="Add friend"><svg class="ic"><use href="#i-add-person"/></svg></button></form>
    <div id="requests"></div>
    <div id="friends"></div>
-   <label class="switch-row presence"><span>Show friends what I’m listening to<small class="muted">They see the song and can join your room</small></span><input type="checkbox" id="presence" class="switch"></label>
+   <label class="switch-row presence"><span>Show friends what I’m listening to<small class="muted">They see the song and can ask to join your room</small></span><input type="checkbox" id="presence" class="switch"></label>
   </div>
  </section>
  <footer><label class="switch-row"><span>Ad blocker<small class="muted">Blocks ad networks, skips YouTube ads, mutes Spotify &amp; SoundCloud ads</small></span><input type="checkbox" id="ads" class="switch"></label></footer>
@@ -189,6 +190,7 @@
     <h3>Host controls</h3>
     <form class="pill-input room-name" id="renameForm"><input id="renameInput" maxlength="40" placeholder="Room name" aria-label="Room name" autocomplete="off"><button class="pill-btn">Rename</button></form>
     <div class="controls-card">
+     <label class="switch-row"><span>Private room<small class="muted">Friends see everyone here as offline; only invited people can join</small></span><input type="checkbox" class="switch" data-rule="private"></label>
      <label class="switch-row"><span>Guests can add songs<small class="muted">Requests and votes in the queue</small></span><input type="checkbox" class="switch" data-rule="queue"></label>
      <label class="switch-row"><span>Guests can chat<small class="muted">Turn off to make the chat host-only</small></span><input type="checkbox" class="switch" data-rule="chat"></label>
      <label class="switch-row"><span>Guests can control playback<small class="muted">Play, pause, skip and previous</small></span><input type="checkbox" class="switch" data-rule="control"></label>
@@ -214,5 +216,10 @@
 </main>
 <div id="floaters" aria-hidden="true"></div>
 <button id="snack" hidden></button>
+<div id="askToast" class="ask-toast" role="alertdialog" aria-live="assertive" hidden>
+ <div class="ask-av" id="askAv"></div>
+ <div class="ask-text"><b id="askName"></b><small>wants to join your room</small></div>
+ <button class="mini-pill" id="askNo">Decline</button><button class="mini-pill solid" id="askYes">Let in</button>
+</div>
 <div id="error" role="alert"></div>
 <script src="tracks.js"></script><script src="panel.js"></script></body></html>

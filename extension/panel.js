@@ -1,6 +1,6 @@
 const el=id=>document.getElementById(id),error=t=>el('error').textContent=t
 const symbols=['❤️','🔥','✨','👍','😂','🎉','👏','😮','🥹','💃','🎶','🙌'],emoteNames=['Love','Fire','Sparkle','Like','Laugh','Party','Clap','Wow','Touched','Dance','Vibes','Raise hands']
-let roomKey=null,roomName='',nowKey=''
+let roomKey=null,roomName='',nowKey='',asked={},answered=new Set()
 let rules={queue:true,chat:true,control:false},account=null,lastMe=null,roomInvite=null,roomTitle=''
 let unread=0,prevChat=null,snackTimer,searchTimer,searchSeq=0
 let audioDelay=0
@@ -225,7 +225,7 @@ async function hostWith(t,name){
  }
  error('')
  const resume=resumeInvite;resumeInvite=null
- send({name,start:'host',tab:t.id,platform:new URL(t.url).hostname,title:el('roomName').value.trim(),...(resume?{resume}:{})})
+ send({name,start:'host',tab:t.id,platform:new URL(t.url).hostname,title:el('roomName').value.trim(),private:el('privateRoom').checked,...(resume?{resume}:{})})
 }
 async function start(create){
  const name=el('name').value.trim()
@@ -574,12 +574,18 @@ async function refreshMe(){
  const {session}=await chrome.storage.local.get('session')
  if(!session){account=null;renderAccount();return}
  try{
-  lastMe=await api('me',{listening:roomTitle,now:presenceOn()&&roomKey?{room:roomName,song:state?.title||'',artist:state?.artist||'',cover:state?.cover||'',platform,host:!!host,invite:roomKey}:null})
+  const hidden=!!roomKey&&!!rules.private
+  lastMe=await api('me',{hidden,listening:hidden?'':roomTitle,now:!hidden&&presenceOn()&&roomKey?{room:roomName,song:state?.title||'',artist:state?.artist||'',cover:state?.cover||'',platform,host:!!host}:null})
+  handleAsks(lastMe)
   account=lastMe.user;renderAccount()
   if(!el('room').hidden&&host)renderFriendInvites()
  }catch{renderAccount()}
 }
-refreshMe();setInterval(refreshMe,20000)
+// Poll faster while a join request is in play (hosting an open room, or waiting for an answer).
+;(function poll(){
+ const fast=account&&(host&&roomKey&&!rules.private||Object.keys(asked).length)
+ refreshMe().finally(()=>setTimeout(poll,fast?6000:20000))
+})()
 
 el('ownBtn').onclick=()=>send({ownPlayer:el('ownBtn').textContent==='Use my app'})
 
@@ -760,7 +766,7 @@ function renderNow(friends){
  const live=(friends||[]).filter(f=>f.online&&f.now)
  el('nowListening').hidden=!live.length
  el('nowCount').textContent=live.length?live.length+' in a room':''
- const key=JSON.stringify(live.map(f=>[f.id,f.now]))+'|'+roomKey
+ const key=JSON.stringify(live.map(f=>[f.id,f.now]))+'|'+roomKey+'|'+JSON.stringify(lastMe?.sent||[])+'|'+Object.keys(asked)
  if(el('nowList').dataset.key===key)return
  el('nowList').dataset.key=key
  el('nowList').replaceChildren(...live.map(f=>{
@@ -775,16 +781,18 @@ function renderNow(friends){
   const where=document.createElement('small');where.textContent=[n.artist,n.room,siteName(n.platform)].filter(Boolean).join(' · ')
   info.append(who,song,where)
   row.append(art,info)
-  if(n.invite){
-   const here=n.invite===roomKey
-   const b=pill(here?'Joined':'Join',here?'':'solid',()=>{
-    if(here)return
-    if(!el('room').hidden)return error('Leave this room first, then join '+f.name+'.')
-    el('invite').value=n.invite
+  if(n.host){
+   const st=asked[f.id]?(lastMe?.sent||[]).find(x=>x.to===f.id)?.status||'pending':null
+   const label=st==='declined'?'Declined':st?'Requested':'Ask to join'
+   const b=pill(label,st?'':'solid',async()=>{
+    if(st)return
+    if(!el('room').hidden)return error('Leave this room first, then ask '+f.name+'.')
     if(!el('name').value.trim())el('name').value=account?.name||''
-    start(false)
+    b.disabled=true
+    try{await api('ask',{id:f.id});asked[f.id]=Date.now();error('Asked '+f.name+' to let you in…');refreshMe()}
+    catch(e){error(e.message);b.disabled=false}
    })
-   b.disabled=here;row.append(b)
+   b.disabled=!!st;row.append(b)
   }
   return row
  }))
@@ -841,3 +849,45 @@ function placeLyric(box,p){
  const above=prev?prev.getBoundingClientRect().height+10:0
  box.scrollTo({top:Math.max(0,lineTop-above-8),behavior:'smooth'})
 }
+
+// --- Join requests ---
+// Asker: when the host lets you in, their invite arrives and you join straight away.
+// Host: a toast shows who is asking, with Let in / Decline.
+function handleAsks(me){
+ const now=Date.now()
+ for(const id in asked)if(now-asked[id]>10*60000)delete asked[id]
+ const sentTo=new Map((me.sent||[]).map(x=>[x.to,x.status]))
+ for(const id in asked)if(sentTo.get(id)==='declined'){
+  const f=(me.friends||[]).find(x=>x.id===id);delete asked[id]
+  error((f?.name||'The host')+' didn’t let you in this time.')
+ }
+ const inv=(me.invites||[]).find(i=>asked[i.fromId])
+ if(inv&&el('room').hidden){
+  delete asked[inv.fromId]
+  api('dismiss',{id:inv.id}).catch(()=>{})
+  el('invite').value=inv.invite
+  if(!el('name').value.trim())el('name').value=account?.name||''
+  error(inv.from+' let you in. Joining…')
+  start(false)
+ }
+ showAsk((host&&roomKey?me.asks||[]:[]).find(a=>!answered.has(a.id)))
+}
+let askNow=null
+function showAsk(a){
+ askNow=a||null
+ el('askToast').hidden=!a
+ if(!a)return
+ el('askName').textContent=a.name
+ el('askAv').replaceChildren(avatar(a.name))
+}
+async function answerAsk(accept){
+ const a=askNow;if(!a)return
+ answered.add(a.id);showAsk(null)
+ try{
+  await api('answer',{id:a.id,accept,invite:roomKey,title:roomName,platform})
+  if(accept)error('Letting '+a.name+' in…')
+ }catch(e){error(e.message)}
+ refreshMe()
+}
+el('askYes').onclick=()=>answerAsk(true)
+el('askNo').onclick=()=>answerAsk(false)
