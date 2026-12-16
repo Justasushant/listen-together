@@ -198,6 +198,12 @@ const actions={
   await c.asks.updateOne({to:id,from:user._id},{$set:{fromName:user.name,status:'pending',at:new Date(),expiresAt:new Date(Date.now()+ASK_MS)}},{upsert:true})
   return {ok:true}
  },
+ // Asker: withdraw a request before the host answers.
+ async cancel(c,b,req){
+  const {user}=await signedIn(c,req)
+  await c.asks.deleteOne({to:oid(b.id),from:user._id,status:'pending'})
+  return {ok:true}
+ },
  // Host: accept (sends your room invite to the asker) or decline.
  async answer(c,b,req){
   const {user}=await signedIn(c,req)

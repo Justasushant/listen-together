@@ -300,6 +300,7 @@ function onMessage(m){
  }
  if(m.error)return error(m.error)
  el('home').hidden=!m.closed;el('room').hidden=!!m.closed
+ if(!m.closed&&waitFor)hideWait()
  if(m.closed&&roomKey){roomKey=null;refreshMe()}
  if(m.closed){tab('player');unread=0;badge();prevChat=null;state=null;queueKey=chatKey=null;el('live').textContent='';return}
  ;({host,invite,platform,state,offset,auto}=m);audioDelay=m.audioDelay||0
@@ -796,7 +797,7 @@ function renderNow(friends){
     if(!el('room').hidden)return error('Leave this room first, then ask '+f.name+'.')
     if(!el('name').value.trim())el('name').value=account?.name||''
     b.disabled=true
-    try{await api('ask',{id:f.id});asked[f.id]=Date.now();error('Asked '+f.name+' to let you in…');refreshMe()}
+    try{await api('ask',{id:f.id});asked[f.id]=Date.now();showWait(f);refreshMe()}
     catch(e){error(e.message);b.disabled=false}
    })
    b.disabled=!!st;row.append(b)
@@ -862,11 +863,11 @@ function placeLyric(box,p){
 // Host: a toast shows who is asking, with Let in / Decline.
 function handleAsks(me){
  const now=Date.now()
- for(const id in asked)if(now-asked[id]>10*60000)delete asked[id]
+ for(const id in asked)if(now-asked[id]>10*60000){delete asked[id];if(waitFor?.id===id)waitState('expired')}
  const sentTo=new Map((me.sent||[]).map(x=>[x.to,x.status]))
  for(const id in asked)if(sentTo.get(id)==='declined'){
-  const f=(me.friends||[]).find(x=>x.id===id);delete asked[id]
-  error((f?.name||'The host')+' didn’t let you in this time.')
+  delete asked[id]
+  if(waitFor?.id===id)waitState('declined')
  }
  const inv=(me.invites||[]).find(i=>asked[i.fromId])
  if(inv&&el('room').hidden){
@@ -874,7 +875,7 @@ function handleAsks(me){
   api('dismiss',{id:inv.id}).catch(()=>{})
   el('invite').value=inv.invite
   if(!el('name').value.trim())el('name').value=account?.name||''
-  error(inv.from+' let you in. Joining…')
+  if(waitFor?.id===inv.fromId)waitState('joining')
   start(false)
  }
  showAsk((host&&roomKey?me.asks||[]:[]).find(a=>!answered.has(a.id)))
@@ -898,3 +899,39 @@ async function answerAsk(accept){
 }
 el('askYes').onclick=()=>answerAsk(true)
 el('askNo').onclick=()=>answerAsk(false)
+
+// --- Waiting screen while a host decides on your join request ---
+let waitFor=null
+function showWait(f){
+ waitFor={id:f.id,name:f.name}
+ const n=f.now||{}
+ const cover=el('waitCover')
+ cover.style.backgroundImage='';cover.style.background=''
+ if(n.cover&&/^https:\/\/([\w-]+\.)*(scdn\.co|spotifycdn\.com|ytimg\.com|googleusercontent\.com|sndcdn\.com|ggpht\.com)\//.test(n.cover))cover.style.backgroundImage=`url("${n.cover.replace(/["\\]/g,'')}")`
+ else paint(cover,n.song||f.name)
+ el('waitSong').textContent=n.song?(n.song+(n.artist?' · '+n.artist:'')):''
+ el('waitSong').hidden=!n.song
+ waitState('waiting')
+ el('waitPage').hidden=false
+}
+function waitState(kind){
+ if(!waitFor)return
+ const name=waitFor.name,page=el('waitPage')
+ page.dataset.state=kind
+ const t={waiting:'Asking '+name+' to let you in',joining:name+' let you in',declined:name+' didn’t let you in',expired:'No answer from '+name}[kind]
+ const sub={waiting:'They’ll see your request right away.',joining:'Joining the room…',declined:'You can ask again later, or join with an invite.',expired:'The request ran out after 10 minutes.'}[kind]
+ el('waitTitle').textContent=t;el('waitSub').textContent=sub
+ const busy=kind==='waiting'||kind==='joining'
+ el('waitDots').hidden=!busy
+ el('waitCancel').hidden=kind!=='waiting'
+ el('waitBack').hidden=busy
+}
+function hideWait(){waitFor=null;el('waitPage').hidden=true}
+el('waitCancel').onclick=async()=>{
+ const id=waitFor?.id;hideWait()
+ if(!id)return
+ delete asked[id]
+ api('cancel',{id}).catch(()=>{})
+ refreshMe()
+}
+el('waitBack').onclick=hideWait
