@@ -435,3 +435,16 @@ html,body{overflow-x:hidden}
 @keyframes askin{from{transform:translateY(16px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.ask-toast{animation:none}}
 .private-row{margin:2px 0 14px;padding:12px 14px;border-radius:16px;background:var(--bg)}
+
+/* Account: avatar button + menu in the home header */
+.brand{position:relative}
+.brand-actions{display:flex;align-items:center;gap:8px}
+.me-btn{width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;display:grid;place-items:center}
+.me-btn .avatar{width:34px;height:34px;font-size:15px}
+.me-btn[aria-expanded="true"] .avatar{box-shadow:0 0 0 2.5px var(--bg),0 0 0 4.5px var(--fg)}
+.me-menu{position:absolute;top:48px;right:0;z-index:40;width:min(260px,calc(100vw - 32px));padding:14px;border-radius:18px;background:var(--bg);box-shadow:0 14px 40px rgba(0,0,0,.2),0 0 0 .5px var(--edge);display:flex;flex-direction:column;gap:12px}
+.me-menu .me-text{display:flex;flex-direction:column;min-width:0}
+.me-menu .me-text b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-menu .me-text small{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-out{height:40px;border:0;border-radius:12px;background:var(--fill);color:#ff3b30;font:600 15px/1 inherit;cursor:pointer}
+.me-out:hover{background:var(--fill2)}

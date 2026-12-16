@@ -497,7 +497,13 @@ el('authForm').onsubmit=async e=>{
  }catch(err){el('authError').textContent=err.message}
  finally{b.disabled=false}
 }
+// Account menu (top right of the home screen)
+function meMenu(open){el('meMenu').hidden=!open;el('meBtn').setAttribute('aria-expanded',String(open))}
+el('meBtn').onclick=e=>{e.stopPropagation();meMenu(el('meMenu').hidden)}
+document.addEventListener('click',e=>{if(!el('meMenu').hidden&&!el('meMenu').contains(e.target))meMenu(false)})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')meMenu(false)})
 el('logout').onclick=async()=>{
+ meMenu(false)
  try{await api('logout')}catch{}
  await chrome.storage.local.remove('session');account=null;lastMe=null;renderAccount()
 }
@@ -522,7 +528,8 @@ function personRow(p,extra){
 function pill(text,cls,fn){const b=document.createElement('button');b.className='mini-pill '+(cls||'');b.textContent=text;b.onclick=fn;return b}
 function renderAccount(){
  el('signedOut').hidden=!!account;el('signedIn').hidden=!account
- if(!account)return
+ if(!account){el('meBtn').hidden=true;meMenu(false);return}
+ el('meBtn').hidden=false
  el('meName').textContent=account.name;el('meEmail').textContent=account.email
  el('meAvatar').replaceChildren(avatar(account.name))
  const me=lastMe||{friends:[],requests:[],invites:[]}

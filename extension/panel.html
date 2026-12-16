@@ -37,7 +37,8 @@
 </svg>
 
 <main id="home">
- <header class="brand"><span class="logo"><img src="logo.png" width="30" height="30" alt=""> Listen Together</span><button id="theme" class="icon-btn" aria-label="Switch theme">☼</button></header>
+ <header class="brand"><span class="logo"><img src="logo.png" width="30" height="30" alt=""> Listen Together</span><span class="brand-actions"><button id="theme" class="icon-btn" aria-label="Switch theme">☼</button><button id="meBtn" class="me-btn" aria-label="Account" aria-haspopup="true" aria-expanded="false" hidden><span id="meAvatar"></span></button></span>
+  <div id="meMenu" class="me-menu" role="menu" hidden><div class="me-text"><b id="meName"></b><small class="muted" id="meEmail"></small></div><button class="me-out" id="logout" role="menuitem">Sign out</button></div></header>
  <div class="home-hero"><svg class="ic"><use href="#i-people"/></svg></div>
  <h1>Listen together.</h1>
  <p class="muted">Start a song in your active tab, then create a room — or join a friend with an invite.</p>
@@ -69,7 +70,6 @@
    <button class="pill-btn" id="openAuth">Sign in</button>
   </div>
   <div id="signedIn" hidden>
-   <div class="me-row"><div id="meAvatar"></div><div class="me-text"><b id="meName"></b><small class="muted" id="meEmail"></small></div><button class="link" id="logout">Sign out</button></div>
    <div id="invites"></div>
    <section id="nowListening" hidden>
     <div class="head"><h3>Listening now</h3><span class="muted small" id="nowCount"></span></div>
