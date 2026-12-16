@@ -478,7 +478,7 @@ html,body{overflow-x:hidden}
 /* Home background illustration (light / dark); the headphones sit where the old icon was */
 #home{position:relative;isolation:isolate}
 #home::before,.wait-page::before{content:"";position:fixed;inset:0;z-index:-1;background:#fbf3ea url(bg-light.webp) center top/cover no-repeat;pointer-events:none}
-.dark #home::before,.dark .wait-page::before{background:#141016 url(bg-dark.webp) center top/cover no-repeat}
+.dark #home::before,.dark .wait-page::before{background:#000 url(bg-dark.webp) center top/cover no-repeat}
 .wait-page{background:transparent;isolation:isolate}
 .home-hero{width:auto;height:clamp(96px,22vh,170px);margin:0;background:none;box-shadow:none;border-radius:0}
 #home h1{margin-top:4px}
