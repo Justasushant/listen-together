@@ -731,7 +731,7 @@ function lyricsAt(pos){
  for(let k=0;k<ps.length;k++){ps[k].classList.toggle('past',k<i);ps[k].classList.toggle('on',k===i)}
  const p=ps[i];if(!p)return
  p.classList.add('on')
- if(Date.now()>lyricHold)box.scrollTo({top:p.offsetTop-box.clientHeight/2+p.offsetHeight/2,behavior:'smooth'})
+ if(Date.now()>lyricHold)placeLyric(box,p)
 }
 // Scrolling the lyrics yourself pauses auto-follow; it resumes by itself after a few seconds,
 // or straight away with Sync (which also asks the room for a fresh play position).
@@ -833,3 +833,11 @@ setInterval(()=>{
  const pos=Math.min(state.duration,state.pos+(state.paused?0:Math.max(0,Date.now()+offset-state.at)/1000*(state.rate||1)))
  lyricsAt(pos-audioDelay)
 },100)
+
+// Keep the current line second from the top: one sung line above it, the next lines below.
+function placeLyric(box,p){
+ const prev=p.previousElementSibling
+ const lineTop=p.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop
+ const above=prev?prev.getBoundingClientRect().height+10:0
+ box.scrollTo({top:Math.max(0,lineTop-above-8),behavior:'smooth'})
+}

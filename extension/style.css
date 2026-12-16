@@ -419,3 +419,8 @@ html,body{overflow-x:hidden}
 .lyric-sync.spin .ic{animation:lyspin .6s ease}
 @keyframes lyspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.lyric-sync.spin .ic{animation:none}}
+
+/* Lyrics window: previous line, current line (2nd), then the next lines */
+.lyric-lines{height:200px;padding:4px 0 160px;-webkit-mask-image:linear-gradient(180deg,#000 0,#000 78%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 78%,transparent 100%)}
+.lyrics.big .lyric-lines{height:min(62vh,520px);padding-bottom:45vh}
+.lyric-lines.plain{padding:4px 0}
