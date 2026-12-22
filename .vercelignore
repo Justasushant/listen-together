@@ -2,6 +2,7 @@
 !api
 !api/queue.js
 !api/account.js
+!api/ice.js
 !public
 !public/index.txt
 !package.json
