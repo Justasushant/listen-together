@@ -24,6 +24,14 @@ function shareFrom(tab){
 }
 importScripts('tracks.js','mqtt.min.js','relay.js','queue-store.js','search.js')
 const ports=new Set()
+// Relay (TURN) details for guests whose network blocks direct links; empty if the server has none.
+async function relayServers(){
+ try{
+  const r=await fetch('https://listen-together-livid.vercel.app/api/ice',{method:'POST',signal:AbortSignal.timeout(4000)})
+  const list=r.ok?(await r.json()).iceServers:[]
+  return Array.isArray(list)?list:[]
+ }catch{return []}
+}
 let room
 function render(){
  const data=room?room.view():{closed:true}
@@ -164,6 +172,8 @@ class Room extends Relay{
   if(!this.invite)return
   saveRoom({invite:this.invite,title:this.title,host:this.host,platform:this.platform,private:!!this.rules.private,...(this.host?{jwk:this.jwk}:{})}).catch(()=>{})
  }
+ // Guest: true once the host's audio has failed to connect for a while.
+ stuck(){return !this.host&&!!this.audio&&!this.ownPlayer&&!this.listening&&!!this.audioSince&&Date.now()-this.audioSince>25000}
  skipNeed(){return Math.floor(Math.max(1,this.users.size-1)/2)+1}
  skipView(){
   if(!this.host)return this.skip||null
@@ -191,7 +201,7 @@ class Room extends Relay{
  view(){
   const {host,invite,platform,state,status,queue,chat,auto,reaction,id,offset,online}=this
   const peersUp=this.host?[...(this.peers||new Map()).values()].filter(p=>p.state==='connected').length:0
-  return {audioDelay:!this.host&&this.listening&&!this.ownPlayer?this.audioDelay||0:0,key:this.invite,title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
+  return {stuck:this.stuck(),blocked:this.host?[...(this.peers||new Map()).values()].filter(p=>p.fails>1&&p.state!=='connected').length:0,audioDelay:!this.host&&this.listening&&!this.ownPlayer?this.audioDelay||0:0,key:this.invite,title:this.title,skip:this.skipView(),ownPlayer:!!this.ownPlayer,shareError:this.sharing?'':this.shareError||'',rules:this.rules,sharing:!!this.sharing,audio:!!this.audio,listening:!!this.listening,peersUp,storage:this.store?.failed?"Session only":this.store?.ready?"Atlas queue":"",volume:this.volume,members:this.members(),host,invite:host?invite:null,platform,state,status,queue,chat,auto,reaction,id,offset,online,
    names:[...this.users.values()].map(u=>u.name)}
  }
  close(error){
@@ -216,8 +226,15 @@ class Room extends Relay{
    return audio({type:'volume',volume:this.volume/100}).catch(()=>{})
   }
   if(Number.isFinite(action.volume))return this.local(action.volume)
+  if(action.retryAudio===true&&!this.host){
+   this.audioSince=Date.now()
+   this.publish({id:this.id,name:this.name,retry:true})
+   return render()
+  }
   if(typeof action.ownPlayer==='boolean'&&!this.host){
    this.ownPlayer=action.ownPlayer;this.target=null
+   this.audioSince=Date.now()
+   this.publish({id:this.id,name:this.name,own:this.ownPlayer,...(this.ownPlayer?{}:{retry:true})})
    if(this.ownPlayer){this.listening=false;closeAudio();if(this.state&&this.valid(this.state.url))this.follow()}
    else{this.playing=false;if(this.tab)chrome.tabs.sendMessage(this.tab,{transport:'pause'}).catch(()=>{})}
    return render()
@@ -280,7 +297,7 @@ class Room extends Relay{
    }
    if(m.kick){if(m.kick===this.id)this.close('The host removed you from the room.');return}
    if(m.found){const a=this.asks.get(m.found.n);if(m.found.to===this.id&&a){this.asks.delete(m.found.n);m.found.error?a.no(Error(m.found.error)):a.ok(Array.isArray(m.found.items)?m.found.items.slice(0,8):[])};return}
-   if(m.rtc){if(m.rtc.to===this.id&&!this.ownPlayer)this.acceptAudio(m.rtc.sdp);return}
+   if(m.rtc){if(m.rtc.to===this.id&&!this.ownPlayer)this.acceptAudio(m.rtc);return}
    if(m.skip&&Array.isArray(m.skip.votes)&&Number.isInteger(m.skip.need))this.skip={votes:m.skip.votes.filter(v=>typeof v==='string').slice(0,12),need:m.skip.need}
    if(typeof m.title==='string'&&roomTitle(m.title)!==this.title||!this.remembered&&m.names){
     if(typeof m.title==='string')this.title=roomTitle(m.title)
@@ -291,7 +308,7 @@ class Room extends Relay{
    if(this.platform&&m.platform!==this.platform)this.target=null
    this.platform=m.platform
    if(typeof m.audio==='boolean'&&m.audio!==this.audio){
-    this.audio=m.audio
+    this.audio=m.audio;this.audioSince=Date.now()
     if(this.audio&&this.tab)chrome.tabs.sendMessage(this.tab,{transport:'pause'}).catch(()=>{})
     if(!this.audio){this.playing=false;closeAudio()}
    }
@@ -305,7 +322,7 @@ class Room extends Relay{
    }else if(!this.ownPlayer){
     this.volume??=100
     this.state=m.state?.title?m.state:null
-    this.status=this.listening?'Listening to the host’s audio':'Connecting to the host’s audio…'
+    this.status=this.audioStatus()
    }else if(m.state&&this.valid(m.state.url)){
     this.state=m.state
     this.follow()
@@ -318,14 +335,15 @@ class Room extends Relay{
   if(m.leave){this.users.delete(id);this.snapshot(true);return}
   if(typeof m.name!=='string'||(!this.users.has(id)&&this.users.size>=12))return
   const name=m.name.slice(0,24)
-  this.users.set(id,{name,time:Date.now(),playing:typeof m.playing==="boolean"?m.playing:this.users.get(id)?.playing})
+  this.users.set(id,{name,time:Date.now(),playing:typeof m.playing==="boolean"?m.playing:this.users.get(id)?.playing,own:typeof m.own==='boolean'?m.own:this.users.get(id)?.own})
   if(m.ping)this.publish({pong:m.ping,to:id,now:Date.now()})
   if(m.search&&!local&&typeof m.search.q==='string'){
    const u=this.users.get(id);if(Date.now()-(u.searchAt||0)<1500)return;u.searchAt=Date.now()
    find(m.search.q,false).then(items=>this.publish({found:{to:id,n:m.search.n,items}}),e=>this.publish({found:{to:id,n:m.search.n,error:e.message}}))
    return
   }
-  if(m.rtc&&!local&&typeof m.rtc.sdp==='string'&&this.sharing){audio({type:'answer',peer:id,sdp:m.rtc.sdp}).catch(()=>{});return}
+  if(m.retry&&!local){const p=this.peers?.get(id);if(p&&Date.now()-p.started>4000)this.peers.delete(id);return}
+  if(m.rtc&&!local&&typeof m.rtc.sdp==='string'&&this.sharing){audio({type:'answer',peer:id,sdp:m.rtc.sdp,n:m.rtc.n}).catch(()=>{});return}
   if(a){
    if(!local&&a.transport&&this.rules.control&&['toggle','next','prev'].includes(a.transport))this.transport(a.transport).catch(()=>{})
    if(typeof a.chat==='string'&&a.chat.trim()&&(local||this.rules.chat)){
@@ -395,7 +413,9 @@ class Room extends Relay{
    throw Error(/invoked|activeTab|permission/i.test(e.message)?'Go to your music tab and click the Listen Together icon in the toolbar — sharing starts automatically.':e.message)
   })
   const level=Number.isFinite(this.volume)?this.volume:100
+  const relays=relayServers()
   await audio({type:'capture',streamId,volume:level/100})
+  this.ice=await relays;this.iceAt=Date.now()
   this.sharing=true;this.peers=new Map();this.volume=level
   // The player itself goes to 100% so guests get the full signal; each guest has their own slider.
   chrome.tabs.sendMessage(this.tab,{local:true,volume:100}).catch(()=>{})
@@ -410,26 +430,37 @@ class Room extends Relay{
  }
  async offerAudio(){
   if(!this.sharing)return
+  // Relay logins last 12 hours; renew well before that, or sooner if the server had none to give.
+  if(Date.now()-this.iceAt>(this.ice?.length?6*3600000:10*60000)){this.iceAt=Date.now();relayServers().then(l=>{if(l.length)this.ice=l})}
   for(const id of this.users.keys()){
    if(id===this.id)continue
    const p=this.peers.get(id)
-   if(p&&(p.state==='connected'||p.state==='connecting'&&Date.now()-p.at<15000||Date.now()-p.at<10000))continue
-   this.peers.set(id,{state:'connecting',at:Date.now()})
-   audio({type:'offer',peer:id}).then(r=>this.publish({rtc:{to:id,sdp:r.sdp}})).catch(()=>this.peers.delete(id))
+   // Playing in their own music app: nothing to send.
+   if(this.users.get(id).own){if(p){this.peers.delete(id);audio({type:'close',peer:id}).catch(()=>{})}continue}
+   // Long-distance links can take a while: give each attempt 30 s, but retry soon after a failure.
+   if(p&&(p.state==='connected'||Date.now()-p.at<(p.state==='connecting'?30000:p.state==='disconnected'?8000:3000)))continue
+   const n=crypto.randomUUID().slice(0,8),ice=this.ice||[]
+   this.peers.set(id,{state:'connecting',at:Date.now(),started:Date.now(),fails:p?(p.fails||0)+1:0})
+   audio({type:'offer',peer:id,n,ice}).then(r=>this.publish({rtc:{to:id,sdp:r.sdp,n,ice}})).catch(()=>this.peers.delete(id))
   }
   for(const id of this.peers.keys())if(!this.users.has(id)){this.peers.delete(id);audio({type:'close',peer:id}).catch(()=>{})}
  }
- async acceptAudio(sdp){
+ audioStatus(){
+  return this.listening?'Listening to the host’s audio':this.stuck()?'Can’t reach the host’s audio · still trying':'Connecting to the host’s audio…'
+ }
+ async acceptAudio({sdp,n,ice}){
   if(typeof sdp!=='string')return
   try{
-   const r=await audio({type:'accept',sdp,volume:(this.volume??100)/100})
-   this.publish({id:this.id,name:this.name,rtc:{sdp:r.sdp}})
+   const r=await audio({type:'accept',sdp,ice,volume:(this.volume??100)/100})
+   this.publish({id:this.id,name:this.name,rtc:{sdp:r.sdp,n}})
   }catch(e){this.status='Audio connection failed · '+e.message;render()}
  }
  peerState(peer,state){
-  if(this.host){const p=this.peers?.get(peer);if(p){p.state=state;p.at=Date.now()};render();return}
+  if(this.host){const p=this.peers?.get(peer);if(p){p.state=state;p.at=Date.now();if(state==='connected')p.fails=0};render();return}
+  const was=this.listening
   this.listening=state==='connected';this.playing=this.listening
-  this.status=this.listening?'Listening to the host’s audio':'Connecting to the host’s audio…';render()
+  if(was&&!this.listening)this.audioSince=Date.now()
+  this.status=this.audioStatus();render()
  }
  // Host: if the music tab is gone or idle while another music tab is playing, move the room there.
  async findTab(){
@@ -472,7 +503,7 @@ class Room extends Relay{
    else if(Date.now()-this.last>6000){this.status='Waiting for host…';render()}
    if(!this.pingAt||Date.now()-this.pingAt>9000){
     this.pingAt=Date.now()
-    this.publish({id:this.id,name:this.name,playing:this.playing,ping:this.pingAt})
+    this.publish({id:this.id,name:this.name,playing:this.playing,own:this.ownPlayer,ping:this.pingAt})
    }
    return
   }

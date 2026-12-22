@@ -6,7 +6,7 @@ Listen Together is a Chrome extension for group listening on **Spotify, YouTube 
 
 Only the host needs a music app open. Guests hear the host's audio straight inside the extension — no music account or app needed on their side.
 
-![Version](https://img.shields.io/badge/version-0.4.9-black) ![Chrome](https://img.shields.io/badge/Chrome-116%2B-black) ![Manifest](https://img.shields.io/badge/Manifest-V3-black)
+![Version](https://img.shields.io/badge/version-0.5.0-black) ![Chrome](https://img.shields.io/badge/Chrome-116%2B-black) ![Manifest](https://img.shields.io/badge/Manifest-V3-black)
 
 ---
 
@@ -125,11 +125,12 @@ cd extension && zip -r ../ListenTogether.zip . -x "_metadata/*"
 
 ### The server (optional — accounts, friends, saved queues)
 
-Rooms themselves don't need a server: they run peer-to-peer over two public MQTT relays. The server only powers sign-in, friends and saved queues. It's two serverless functions in [`api/`](api) for **Vercel**, backed by **MongoDB Atlas**.
+Rooms themselves don't need a server: they run over three public MQTT relays, with audio sent directly between computers. The server powers sign-in, friends, saved queues and the audio relay login. It's three serverless functions in [`api/`](api) for **Vercel**, backed by **MongoDB Atlas**.
 
 1. **Atlas:** create a free cluster and a database user with `readWrite` on the `listen_together` database. Allow network access from anywhere (`0.0.0.0/0`) so Vercel can connect.
 2. **Vercel:** import this repository as a project. In **Settings → Environment Variables** add `ATLAS_USER` and `ATLAS_PASSWORD` (Production). Deploy. Collections and indexes are created on first use.
-3. **Point the extension at it:** the API address `https://listen-together-livid.vercel.app` appears in `extension/panel.js`, `extension/queue-store.js` and `host_permissions` in `extension/manifest.json`. Replace it with your own deployment's address, and update the cluster host in `api/account.js` / `api/queue.js` to match your Atlas cluster.
+3. **Point the extension at it:** the API address `https://listen-together-livid.vercel.app` appears in `extension/panel.js`, `extension/worker.js`, `extension/queue-store.js` and `host_permissions` in `extension/manifest.json`. Replace it with your own deployment's address, and update the cluster host in `api/account.js` / `api/queue.js` to match your Atlas cluster.
+4. **Audio relay (recommended):** some networks block direct connections, especially between countries or on mobile data. A TURN relay fixes that. In Vercel add **either** `TURN_KEY_ID` and `TURN_KEY_TOKEN` (a Cloudflare Realtime TURN key) **or** `TURN_URLS` (comma separated), `TURN_USERNAME` and `TURN_CREDENTIAL` from any other TURN provider, then redeploy. Without it, affected guests can still tap **Use my app**.
 
 Run locally with `npm install` and `npx vercel dev` (needs the same two environment variables).
 
@@ -144,8 +145,8 @@ Run locally with `npm install` and `npx vercel dev` (needs the same two environm
 | Part | Technology |
 | --- | --- |
 | Extension | Chrome Manifest V3: side panel, service worker, content scripts, offscreen document |
-| Room messages | Two public MQTT brokers (EMQX + HiveMQ) over WebSockets, **AES-GCM encrypted**, host updates **ECDSA-signed**; duplicates dropped |
-| Shared audio | `chrome.tabCapture` + WebRTC (STUN only), stereo Opus at 256 kbps |
+| Room messages | Three public MQTT brokers (EMQX, HiveMQ, shiftr.io) over WebSockets, **AES-GCM encrypted**, host updates **ECDSA-signed**; duplicates dropped |
+| Shared audio | `chrome.tabCapture` + WebRTC (direct, or through an optional TURN relay), stereo Opus at 256 kbps |
 | Sync | Clock offset via ping/pong; exact player position from the page's media element |
 | Lyrics | [LRCLIB](https://lrclib.net) (free, open) |
 | Accounts & friends | Vercel serverless functions + MongoDB Atlas; passwords hashed with scrypt |

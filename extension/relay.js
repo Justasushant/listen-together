@@ -2,9 +2,10 @@
 // Only a digest is used in the public topic name.
 const encode=x=>btoa(String.fromCharCode(...new Uint8Array(x))).replaceAll('/','_').replaceAll('+','-').replaceAll('=','')
 const decode=x=>Uint8Array.from(atob(x.replaceAll('_','/').replaceAll('-','+')),c=>c.charCodeAt(0))
-// Two independent public relays: every message goes through both, so the room stays up when one
-// drops. Copies are recognised by their random IV and handled once.
-const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt']
+// Three independent public relays: every message goes through all of them, so the room stays up when
+// one drops. The last uses port 443, which works on networks that only allow normal web traffic. Copies are recognised by their random IV and handled once.
+const brokers=[{url:'wss://broker.emqx.io:8084/mqtt'},{url:'wss://broker.hivemq.com:8884/mqtt'},
+ {url:'wss://public.cloud.shiftr.io:443/mqtt',username:'public',password:'public'}] // shiftr.io's published guest login
 const ec={name:'ECDSA',namedCurve:'P-256'},sig={name:'ECDSA',hash:'SHA-256'},sub=crypto.subtle
 class Relay{
  async connect(code){
@@ -31,11 +32,12 @@ class Relay{
  }
  listen(topic){
   this.links=new Map();this.chain=Promise.resolve()
-  for(const url of brokers)this.link(url,topic,1000)
+  for(const b of brokers)this.link(b,topic,1000)
  }
- link(url,topic,delay){
+ link(broker,topic,delay){
   if(room!==this||this.ending)return
-  const client=mqtt.connect(url,{timerVariant:'native',keepalive:15,reconnectPeriod:0,connectTimeout:10000,resubscribe:false,queueQoSZero:false})
+  const {url,...login}=broker
+  const client=mqtt.connect(url,{...login,timerVariant:'native',keepalive:15,reconnectPeriod:0,connectTimeout:10000,resubscribe:false,queueQoSZero:false})
   const link={client,ready:false}
   this.links.set(url,link)
   client.on('error',()=>{})
@@ -43,7 +45,7 @@ class Relay{
    const was=link.ready;link.ready=false
    if(this.links.get(url)!==link||room!==this||this.ending)return
    this.linkState()
-   setTimeout(()=>this.link(url,topic,was?1000:Math.min(15000,delay*2)),was?500:delay)
+   setTimeout(()=>this.link(broker,topic,was?1000:Math.min(15000,delay*2)),was?500:delay)
   })
   client.on('connect',()=>client.subscribe(topic+(this.host?'/actions':'/room'),err=>{
    if(room!==this||this.links.get(url)!==link)return
@@ -68,7 +70,7 @@ class Relay{
  async publish(data){
   if(!this.online||room!==this)return
   const iv=crypto.getRandomValues(new Uint8Array(12))
-  const bytes=new TextEncoder().encode(JSON.stringify({...data,sent:Date.now()}))
+  const bytes=new TextEncoder().encode(JSON.stringify({...data,sent:Date.now()+(this.skew||0)}))
   const encrypted=await sub.encrypt({name:'AES-GCM',iv},this.key,bytes)
   const body=encode(iv)+'.'+encode(encrypted)
   const packet=this.host?body+'.'+encode(await sub.sign(sig,this.private,new TextEncoder().encode(body))):body
@@ -81,7 +83,14 @@ class Relay{
   if(!this.host&&!await sub.verify(sig,this.pub,decode(parts[2]),new TextEncoder().encode(parts.slice(0,2).join('.'))))return
   const plain=await sub.decrypt({name:'AES-GCM',iv:decode(parts[0])},this.key,decode(parts[1]))
   const m=JSON.parse(new TextDecoder().decode(plain))
-  if(room!==this||Math.abs(Date.now()-m.sent)>120000)return
+  if(room!==this||!Number.isFinite(m.sent))return
+  if(this.host){if(Math.abs(Date.now()-m.sent)>120000)return}
+  else{
+   // A guest's computer clock may be wrong: follow the host's signed clock (newest seen) instead.
+   const ahead=m.sent-Date.now()
+   if(this.skew===undefined||ahead>this.skew)this.skew=ahead
+   else if(ahead<this.skew-120000)return
+  }
   this.seen.add(parts[0])
   if(this.seen.size>1024)this.seen.delete(this.seen.values().next().value)
   this.receive(m)

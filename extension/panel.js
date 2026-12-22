@@ -365,14 +365,15 @@ function onMessage(m){
  if(host&&account)renderFriendInvites()
  el('shareRow').hidden=!host
  el('share').checked=!!m.sharing
- el('shareSub').textContent=m.shareError&&!m.sharing?m.shareError:m.sharing?'Streaming to '+m.peersUp+' of '+Math.max(0,members.length-1)+' listener'+(members.length===2?'':'s'):'Guests hear your music without opening any app'
+ el('shareSub').textContent=m.shareError&&!m.sharing?m.shareError:m.sharing&&m.blocked?m.blocked+' listener'+(m.blocked>1?'s':'')+' can’t connect directly. They can tap “Use my app”.':m.sharing?'Streaming to '+m.peersUp+' of '+Math.max(0,members.length-1)+' listener'+(members.length===2?'':'s'):'Guests hear your music without opening any app'
  el('audioInfo').hidden=host
  if(!host){
   const [t,sub]=m.ownPlayer?['Playing in your own music app','Synced to the host’s song and position']
-   :m.audio?(m.listening?['Listening here','The host’s audio plays in this extension — no app needed']:['Connecting to the host’s audio…','This takes a few seconds'])
+   :m.audio?(m.listening?['Listening here','The host’s audio plays in this extension — no app needed']:m.stuck?['Can’t reach the host’s audio','One of your networks blocks it. Tap “Use my app” to play in sync in your own music app.']:['Connecting to the host’s audio…','This can take up to 20 seconds'])
    :['Waiting for the host’s audio','Music plays right here once the host shares it']
   el('audioTitle').textContent=t;el('audioSub').textContent=sub
   el('ownBtn').textContent=m.ownPlayer?'Listen here':'Use my app'
+  el('audioInfo').classList.toggle('stuck',!!m.stuck);el('retryBtn').hidden=!m.stuck
   el('ownBtn').title=m.ownPlayer?'Hear the host’s audio in the extension':'Open the song in your own Spotify/YouTube instead'
  }
  el('autoSwitch').disabled=!host;el('autoSwitch').checked=!!auto
@@ -595,6 +596,7 @@ async function refreshMe(){
  refreshMe().finally(()=>setTimeout(poll,fast?6000:20000))
 })()
 
+el('retryBtn').onclick=()=>send({retryAudio:true})
 el('ownBtn').onclick=()=>send({ownPlayer:el('ownBtn').textContent==='Use my app'})
 
 // Spotify Canvas: play the song's looping video behind the player (falls back to the cover image).

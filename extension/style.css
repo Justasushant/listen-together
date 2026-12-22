@@ -491,3 +491,10 @@ html,body{overflow-x:hidden}
 /* Plain near-white background: grey frosted cards so white fields stand out */
 #home .card,#home .room-row,#home .now-row,#home .switch-row.presence{background:rgba(242,242,247,.86)}
 .dark #home .card,.dark #home .room-row,.dark #home .now-row,.dark #home .switch-row.presence{background:rgba(28,28,30,.86)}
+/* Guest can't reach the host's audio: let the explanation wrap, with the buttons underneath */
+#audioInfo.stuck{flex-wrap:wrap}
+#audioInfo.stuck .share-text{flex:1 1 calc(100% - 60px)}
+#audioInfo.stuck .share-text b,#audioInfo.stuck .share-text small{white-space:normal;overflow:visible}
+#audioInfo.stuck .mini-pill{flex:1 1 40%;border-radius:99px;box-shadow:inset 0 0 0 1px var(--fill)}
+#audioInfo.stuck #ownBtn{background:var(--fg);color:var(--bg)}
+#retryBtn[hidden]{display:none}

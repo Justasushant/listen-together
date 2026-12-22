@@ -1,6 +1,19 @@
 // Offscreen document: the host captures its music tab and sends it to each guest over WebRTC;
 // a guest receives that stream and plays it. Signalling travels through the encrypted room relay.
-const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}
+const STUN=[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]
+// Relay (TURN) servers come from the host's worker and are passed to guests inside the encrypted
+// offer. They carry the still-encrypted audio when two networks can't reach each other directly.
+function config(ice){
+ const extra=[]
+ for(const s of Array.isArray(ice)?ice.slice(0,4):[]){
+  const urls=[].concat(s?.urls||[]).filter(u=>typeof u==='string'&&/^(stun|turns?):[^\s]{3,200}$/.test(u)).slice(0,6)
+  if(!urls.length)continue
+  const turn=typeof s.username==='string'&&typeof s.credential==='string'
+  if(turn)extra.push({urls,username:s.username,credential:s.credential})
+  else if(urls.every(u=>u.startsWith('stun:')))extra.push({urls})
+ }
+ return {iceServers:[...STUN,...extra]}
+}
 const peers=new Map()
 let stream,player,gain=1
 
@@ -25,7 +38,7 @@ function watch(pc,peer){
 function gathered(pc){
  if(pc.iceGatheringState==='complete')return
  return new Promise(r=>{
-  const t=setTimeout(r,3000)
+  const t=setTimeout(r,5000)
   pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);r()}})
  })
 }
@@ -51,7 +64,7 @@ async function handle(m){
   case 'offer':{
    if(!stream)throw Error('Not sharing')
    peers.get(m.peer)?.close()
-   const pc=new RTCPeerConnection(ICE);peers.set(m.peer,pc);watch(pc,m.peer)
+   const pc=new RTCPeerConnection(config(m.ice));pc.attempt=m.n;peers.set(m.peer,pc);watch(pc,m.peer)
    for(const t of stream.getAudioTracks())pc.addTrack(t,stream)
    await pc.setLocalDescription(await pc.createOffer())
    await gathered(pc)
@@ -59,13 +72,14 @@ async function handle(m){
   }
   case 'answer':{
    const pc=peers.get(m.peer)
-   if(pc&&pc.signalingState==='have-local-offer')await pc.setRemoteDescription({type:'answer',sdp:music(m.sdp)})
+   // A late reply to an earlier attempt must not break the current one (older versions send no n).
+   if(pc&&(m.n===undefined||m.n===pc.attempt)&&pc.signalingState==='have-local-offer')await pc.setRemoteDescription({type:'answer',sdp:music(m.sdp)})
    return {ok:true}
   }
   case 'accept':{
    peers.get('host')?.close()
    gain=m.volume??gain
-   const pc=new RTCPeerConnection(ICE);peers.set('host',pc);watch(pc,'host')
+   const pc=new RTCPeerConnection(config(m.ice));peers.set('host',pc);watch(pc,'host')
    pc.ontrack=e=>play(e.streams[0]||new MediaStream([e.track]),gain)
    await pc.setRemoteDescription({type:'offer',sdp:m.sdp})
    await pc.setLocalDescription(await pc.createAnswer())
